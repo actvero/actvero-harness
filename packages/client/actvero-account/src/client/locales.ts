@@ -1,4 +1,5 @@
 export const en = {
+  workPurpose: 'Workspace use', reviewSetup: 'Choose again',
   purposeTitle: 'What will you use this workspace for?',
   purposeDescription: 'Choose one or both. You can change these preferences later in General settings.',
   office: 'Office and creative work',
@@ -65,6 +66,7 @@ export const en = {
 }
 export type CopyKey = keyof typeof en
 export const zh: Record<CopyKey, string> = {
+  workPurpose: '工作区用途', reviewSetup: '重新选择',
   purposeTitle: '你准备用工作区做什么？',
   purposeDescription: '可多选。以后可以在「设置 → 通用设置」调整。',
   office: '办公与创作', officeHint: '聚焦结果，显示简洁的用量信息。',

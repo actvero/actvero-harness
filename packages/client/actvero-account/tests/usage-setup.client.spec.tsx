@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { UsageSetup } from '../src/client/UsageSetup.tsx'
+import { UsageSetup, UsageSetupSettings } from '../src/client/UsageSetup.tsx'
 import { applyUsageChoice, type UsageChoice } from '../src/client/usage-choice.ts'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { en } from '../src/client/locales.ts'
@@ -39,6 +39,21 @@ it('keeps both choices on Back and allows development with compact details', asy
 it('leaves a completed installation alone on the next launch', () => {
   mount(undefined, true)
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+it('reopens the guide in Settings and cancels without applying any preferences', async () => {
+  const finish = vi.fn(async (_choice: UsageChoice) => {})
+  render(<UsageSetupSettings t={makeTranslate(en)} useSetup={select => select(snapshot(true))} finish={finish} />)
+  fireEvent.click(screen.getByRole('button', { name: en.reviewSetup }))
+  fireEvent.click(screen.getByRole('checkbox', { name: en.development }))
+  fireEvent.click(screen.getByRole('button', { name: en.next }))
+  fireEvent.click(screen.getByRole('button', { name: en.cancel }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(finish).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: en.reviewSetup }))
+  fireEvent.click(screen.getByRole('checkbox', { name: en.office }))
+  fireEvent.click(screen.getByRole('button', { name: en.save }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(finish).toHaveBeenCalledWith({ development: false, detail: 'compact' })
 })
 it.each([
   ['skip', 'standard', 'compact', false],
