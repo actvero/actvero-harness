@@ -75,6 +75,7 @@
     "@deepseek-ai/dsh-mcp-client": "workspace:*"
   },
   "devDependencies": {
+    "@deepseek-ai/dsh-tool-testkit": "workspace:*",
     "@actvero/dsh-capability-ui": "workspace:~",
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-agent": "workspace:*",
@@ -108,7 +109,7 @@
   },
   "dependencies": {
     "@actvero/dsh-skills": "workspace:~",
-    "zod": "^4.4.3"
+    "zod": "4.6.6"
   },
   "scripts": {
     "bundle": "tsdown"

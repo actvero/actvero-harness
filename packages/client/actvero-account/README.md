@@ -11,6 +11,8 @@ English | [中文](README.zh.md)
 
 Use the ACTVERO platform account from the official desktop settings and sidebar. View each member quota window independently and change the platform address without editing the identity issuer. Local work remains available when signed out. This package displays Main-owned state and never receives login credentials.
 
+On first entry, office users can choose a compact conversation view. Selecting development also enables coding tools and detailed usage, and offers a choice of work detail. Reopen the guide from Settings → General → Workspace use. Cancelling a review preserves the current preferences. Skipping first-run setup preserves explicit settings. Choices belong to this desktop profile and do not install plugins.
+
 ## Table of Contents
 
 - [Use this package](#use-this-package)

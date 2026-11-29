@@ -1,5 +1,6 @@
 DeepSeek Harness is unavailable
 The application could not start or stopped unexpectedly.
 The local service port is already in use. If you configured a fixed webserver port, choose an unused port or set it to 0 for automatic allocation, then restart.
+The diagnostic report could not be saved. You can provide a screenshot of this dialog when requesting support.
 Exit
 Restart

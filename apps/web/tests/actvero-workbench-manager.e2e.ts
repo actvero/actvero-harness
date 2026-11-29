@@ -103,9 +103,10 @@ describe.skipIf(!existsSync(join(repository, 'apps/desktop-host/lib/index.js')))
               try { result = await ctx.actveroWorkbenchPlatform.models(await runtime.open('@local/ai-checklist'), AbortSignal.timeout(5000)); }
               catch (error) { result = { error: error.message, code: error.code, details: error.details }; }
             } else if (params.has('tool')) {
-              const executed = await ctx.tools.execute({ callId: 'display-test', name: request ? 'workbench_open' : 'workbench_status',
-                arguments: request ? { id: request.id, mode: request.mode, ...(request.sidebar ? { sidebar: request.sidebar } : {}) } : {},
+              const batch = await ctx.tools.execute({ calls: [{ type: 'tool-call', id: 'display-test', name: request ? 'workbench_open' : 'workbench_status',
+                arguments: JSON.stringify(request ? { id: request.id, mode: request.mode, ...(request.sidebar ? { sidebar: request.sidebar } : {}) } : {}) }],
                 signal: AbortSignal.timeout(10000) });
+              const executed = batch.results[0].result;
               if (executed.isError || executed.content[0]?.type !== 'text') throw new Error(JSON.stringify(executed));
               result = JSON.parse(executed.content[0].text);
             } else result = await runtime.present(request, AbortSignal.timeout(10000));
@@ -189,7 +190,7 @@ describe.skipIf(!existsSync(join(repository, 'apps/desktop-host/lib/index.js')))
         let capabilitiesClosed = false
         const startedHost = new DesktopHostProcess(process.execPath, project, paths.profile, undefined, process.env,
           undefined, undefined, { pnpm: join(pnpmDirectory, 'bin/pnpm.cjs'), nodeBin: dirname(process.execPath) },
-          undefined, (message) => {
+          undefined, undefined, (message) => {
             if (capabilitiesClosed) return
             if (message.type === 'actvero:mcp:request' || message.type === 'actvero:skills:request') {
               startedHost.sendCapabilityMessage({ type: message.type === 'actvero:mcp:request' ? 'actvero:mcp:result' : 'actvero:skills:result', id: message.id, value: [] })

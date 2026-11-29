@@ -18,12 +18,16 @@ type WindowNavigationControlsProps =
   & { expanded?: boolean; showNewSession?: boolean; controls?: string; showToggle?: boolean }
 
 /**
- * Uses the active sidebar state and the product’s available actions.
- * @param props - Injected sidebar actions plus the sidebar locale seat.
- * @returns the two window-chrome controls.
+ * Sidebar-open and New Session controls in the frame's window-chrome seat.
+ * The frame mounts this seat for hidden sidebars and owns its placement.
+ * Web shows only the sidebar opener; Desktop also retains New Session.
+ * @param props - Injected sidebar actions, the global access Hook, and the sidebar locale seat.
+ * @returns the sidebar toggle, plus New Session on Desktop while access allows `session/create`.
  */
 export function HeaderLeadingControls(props: HeaderLeadingControlsProps) {
-  return <WindowNavigationControls {...props} />
+  const canStartSession = props.useRemoteAccess('session/create')
+  const desktop = document.documentElement.hasAttribute('data-platform')
+  return <WindowNavigationControls {...props} showNewSession={desktop && canStartSession} />
 }
 
 /** Renders the window-level sidebar toggle and the available conversation action.
@@ -39,6 +43,7 @@ export function WindowNavigationControls({ toggleSidebar, startSession, trackEnt
     <div className={css.controls} data-rail-controls={renderHistorySlot ? true : undefined}>
       {showToggle && <Tooltip label={label} shortcutKeys={shortcut?.keys} delayMs={500}>
         <button
+          data-sidebar-opener
           type="button"
           className={css.iconButton}
           aria-label={label} aria-controls={controls} aria-expanded={expanded}

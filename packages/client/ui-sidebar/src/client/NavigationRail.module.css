@@ -68,6 +68,14 @@
   grid-area: 2 / 2; box-sizing: border-box; min-width: 0; min-height: 0; display: flex; flex-direction: column;
   padding: 4px 8px 8px;
 }
+.workspaceSection {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: size;
+}
+.browser > [data-dsh-sidebar-new-session] { flex: none; }
 .browser[hidden] { display: none; }
 .browser[data-floating] {
   position: absolute; grid-area: auto; z-index: 16; inset-block: calc(var(--chrome-height) + 4px) 8px; inset-inline-start: calc(var(--rail-width) + 4px);
@@ -91,6 +99,11 @@
 }
 .chrome [data-navigation-toolbar] { flex: auto; }
 
-:global([data-windows-titlebar]:not([data-fullscreen])) .shell[data-navigation-shell='docked'] .chrome {
-  width: var(--dsh-navigation-dock-width);
+/* 12px leading inset, three 32px actions, 4px + 2px gaps, 6px before the native menu. */
+:global(html[data-windows-titlebar]:has([data-navigation-rail] [data-window-history])) {
+  --dsh-windows-menu-start: 120px;
+}
+:global([data-windows-titlebar]) .chrome [data-navigation-toolbar] {
+  flex: none;
+  -webkit-app-region: no-drag;
 }

@@ -48,7 +48,7 @@ test('same-name binding to a different ID is not silently substituted',()=>fixtu
 }))
 test('changed supporting file and symlink invalidate the entire required skill package',()=>fixture(async({ engine,dir })=>{
   await engine.save(base());const lock=await engine.prepare('report');await writeFile(join(dir,'references.md'),'changed');await assert.rejects(engine.resolve(lock.id),/expert_skill_changed/)
-  await rm(join(dir,'references.md'));await symlink(join(dir,'SKILL.md'),join(dir,'linked'));await assert.rejects(engine.resolve(lock.id),/expert_skill_changed/)
+  await rm(join(dir,'references.md'));await symlink(dir,join(dir,'linked'),process.platform==='win32'?'junction':'dir');await assert.rejects(engine.resolve(lock.id),/expert_skill_changed/)
 }))
 test('changed parsed instructions also invalidate skill identity',()=>fixture(async({ engine,def })=>{
   await engine.save(base());const lock=await engine.prepare('report');def.content='CHANGED';await assert.rejects(engine.resolve(lock.id),/expert_skill_changed/)

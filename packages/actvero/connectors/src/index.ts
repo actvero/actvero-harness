@@ -133,6 +133,8 @@ export function apply(ctx: Context) {
                     throw new Error(JSON.stringify(value))
                   return value
                 },
+              }, {
+                when: ({ agent: caller }) => caller.id === sessionId,
               }),
             )
           }

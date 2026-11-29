@@ -46,6 +46,7 @@ export async function buildModelCatalog(
           ...(resolved.inputModalities === undefined ? {} : { inputModalities: resolved.inputModalities }),
           ...(resolved.supportsStructuredOutput === undefined ? {} : { supportsStructuredOutput: resolved.supportsStructuredOutput }),
           ...(reasoning === undefined ? {} : { reasoning }),
+          ...(model.badge === undefined ? {} : { badge: model.badge }),
         }
       }))
       return {

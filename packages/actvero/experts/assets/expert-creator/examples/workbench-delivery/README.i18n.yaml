@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/actvero/experts/assets/expert-creator/examples/workbench-delivery/README.md
+/local-delivery-audit-workbench-and-bundled-expert:
+  en: 70bf8a1a750b6529
+  zh: 6bdfbb50975ef2f6
+/local-delivery-audit-workbench-and-bundled-expert/requirements:
+  en: 72d9c0fb23b5a05d
+  zh: bf2bbf1de08d9df7
+/local-delivery-audit-workbench-and-bundled-expert/capabilities:
+  en: 753afb0cbda4febb
+  zh: 2eae030ffcb2e368
+/local-delivery-audit-workbench-and-bundled-expert/bundled-skill-procedure:
+  en: a1e7da9fa9c561d4
+  zh: cf1c6be309a80aee
+/local-delivery-audit-workbench-and-bundled-expert/example-expert-description-and-instructions:
+  en: 083102c8c6a9e93b
+  zh: ccc1189820242e4f
+/local-delivery-audit-workbench-and-bundled-expert/run-the-example-script:
+  en: d209a31c439f22f4
+  zh: 545e4d5375be8787
+/local-delivery-audit-workbench-and-bundled-expert/test-the-workbench-and-expert:
+  en: 477050d1b9db80dd
+  zh: 815dbe964004639f

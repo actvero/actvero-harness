@@ -6,6 +6,7 @@
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
   "exports": {
+    "./assets/*": "./lib/assets/*",
     ".": {
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
@@ -82,6 +83,7 @@
     "@deepseek-ai/cordis-plugin-loader": "workspace:~"
   },
   "devDependencies": {
+    "@deepseek-ai/dsh-tool-testkit": "workspace:*",
     "@deepseek-ai/dsh-plugin-manager": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-client-locale": "workspace:*",
@@ -131,7 +133,7 @@
   "dependencies": {
     "@deepseek-ai/dsh-typert-protocol": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~",
-    "zod": "4.4.3",
+    "zod": "4.6.6",
     "semver": "^7.8.5",
     "tar": "^7.5.22"
   },
@@ -139,6 +141,7 @@
     "bundle": "tsdown"
   },
   "files": [
+    "lib/assets",
     "lib/*.js",
     "lib/*.d.ts",
     "lib/types/**/*.d.ts",
@@ -148,6 +151,7 @@
     "lib/typert.host.d.ts",
     "lib/typert.remote-client.js",
     "lib/typert.remote-client.d.ts",
+    "lib/typert.remote-client.d.ts.map",
     "lib/types/workbench-platform-protocol.js",
     "lib/types/workbench-local-protocol.js",
     "assets"

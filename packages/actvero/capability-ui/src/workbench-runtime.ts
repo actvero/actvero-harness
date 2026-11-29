@@ -27,7 +27,8 @@ import type { WorkbenchActionRequest, WorkbenchBinding, WorkbenchBindRequest, Wo
   WorkbenchDisplayChannelId, WorkbenchDisplayCommand, WorkbenchDisplayRequest, WorkbenchDisplayRequestId, WorkbenchDisplayResult,
   WorkbenchEnvironment, WorkbenchInstanceId, WorkbenchRuntimeEntry, WorkbenchExpertEntry, WorkbenchSelection, WorkbenchTarget, WorkbenchObjectTarget } from './types.ts'
 import type { workbenchDomain } from './workbench-storage.ts'
-import { workbenchProjection, workbenchIdSchema } from './workbench-projection.ts'
+import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
+import { workbenchIdSchema } from './workbench-projection.ts'
 import type { WorkbenchObjectId } from './workbench-reference.ts'
 
 /** Build-owned text resources embedded in the packaged Host; source execution reads the same asset tree. */
@@ -88,14 +89,19 @@ export class WorkbenchRuntime extends TypertRemoteService {
    * @param ctx Host context with native sessions, tools, projections and storage.
    * @param domain Open profile-local business documents.
    * @param config Managed files directory.
+   * @param projection Registered handle for the workbench selection in each session.
    */
-  constructor(ctx: Context, private readonly domain: Domain<typeof workbenchDomain>, private readonly config: WorkbenchRuntimeConfig) {
+  constructor(
+    ctx: Context,
+    private readonly domain: Domain<typeof workbenchDomain>,
+    private readonly config: WorkbenchRuntimeConfig,
+    private readonly projection: ProjectionHandle<WorkbenchSelection | null>,
+  ) {
     super(ctx, 'actveroWorkbenchRuntime', { namespace: 'actveroWorkbench' })
     this.display = new WorkbenchDisplay(config.displayTimeoutMs)
     this.mountDisplayTools(ctx)
     if (!isAbsolute(config.dataDirectory)) throw new Error('Workbench dataDirectory must be absolute')
     ctx.typert.resources.register('actveroWorkbench', { field: 'instanceId' })
-    ctx.sessionProjections.register(workbenchProjection)
     ctx.on('domain/changed', (change) => { if (change.domain === domain.name) this.changed() })
     ctx.on('agent/pre-step', async ({ agent, signal }, next) => {
       const selection = this.selection(agent)
@@ -727,7 +733,11 @@ export class WorkbenchRuntime extends TypertRemoteService {
     for (const listener of this.listeners) listener()
     if (catalog) for (const listener of this.catalogListeners) listener()
   }
-  private selection(agent: Agent): WorkbenchSelection | null { return this.ctx.sessionProjections.stateOf(agent.session, 'actveroWorkbench') ?? null }
+  /** Read the current workbench selection, including replayed and forked sessions.
+   * @param agent Session owner.
+   * @returns The active selection or null.
+   */
+  selection(agent: Agent): WorkbenchSelection | null { return this.projection.stateOf(agent.session) }
   /** Withdraw an idle provider before removal; cleanup is called only after explicit consent.
    * @param id Installed package identity.
    * @param version Version the person reviewed.

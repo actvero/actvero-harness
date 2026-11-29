@@ -1,0 +1,59 @@
+/* The native caption stays above the guide. The page itself owns scrolling on short windows. */
+.page.page {
+  position: fixed; inset: var(--dsh-frame-chrome-top, 0px) 0 0;
+  display: flex; flex-direction: column; gap: 0; width: auto; max-width: none; max-height: none;
+  overflow: auto; padding: 0 clamp(24px, 8vw, 120px); border: 0; border-radius: 0;
+  box-shadow: none; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary);
+}
+.content {
+  box-sizing: border-box; display: flex; flex: 1 0 auto; flex-direction: column; justify-content: center;
+  width: 100%; max-width: 843px; margin-inline: auto; padding-block: 56px 16px;
+}
+.content[data-step='detail'] { max-width: 1130px; }
+.heading { text-align: center; margin-block-end: clamp(28px, 5vh, 48px); }
+.heading h1 { margin: 0; font-size: 28px; line-height: 1.4; font-weight: 400; outline: none; }
+.heading p { margin: 12px 0 0; font-size: 16px; line-height: 1.5; color: var(--dsw-alias-label-secondary); }
+.cards { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.content[data-step='detail'] .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.card {
+  --choice-stops: var(--dsw-gradient-onboarding-blue-stops);
+  position: relative; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center;
+  min-width: 0; min-height: clamp(184px, 25vh, 222px); padding: 28px clamp(20px, 2.5vw, 32px);
+  background: var(--dsw-alias-onboarding-card-fill); border-radius: 32px; cursor: pointer;
+  box-shadow: 4px 8px 24px color-mix(in srgb, var(--dsw-alias-onboarding-accent) 8%, transparent);
+}
+.card:is([data-choice='office'], [data-choice='compact']) { --choice-stops: var(--dsw-gradient-onboarding-violet-stops); }
+.card[data-choice='detailed'] { --choice-stops: var(--dsw-gradient-onboarding-cyan-stops); }
+.card::before, .card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.card::before { border: .5px solid var(--dsw-alias-border-l2); }
+.card::after {
+  padding: 2px; background: conic-gradient(from 100deg, var(--choice-stops));
+  mask: linear-gradient(white 0 0) content-box, linear-gradient(white 0 0); mask-composite: exclude; opacity: 0;
+}
+@media (hover: hover) { .card:hover::after { opacity: .4; } }
+.card:has(:checked)::after { opacity: 1; }
+.card:has(:focus-visible) { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 4px; }
+.card input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.art { display: flex; align-items: center; gap: 6px; height: 40px; margin-bottom: 12px; color: var(--dsw-alias-onboarding-accent); }
+.art svg { flex: none; }
+.check { position: absolute; top: 24px; right: 24px; width: 22px; height: 22px; box-sizing: border-box;
+  display: grid; place-items: center; border: 2px solid var(--dsw-alias-onboarding-checkbox-border); border-radius: 6px; }
+.card:has(:checked) .check { color: var(--dsw-alias-label-primary-foreground); background: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }
+.card strong { font-size: 18px; line-height: 26px; font-weight: 500; }
+.card small { margin-top: 4px; font-size: 14px; line-height: 22px; color: var(--dsw-alias-label-secondary); }
+.actions { min-height: 44px; margin-top: clamp(32px, 7vh, 80px); text-align: center; }
+.actions > button { width: min(240px, 100%); height: 44px; }
+.actions p { color: var(--dsw-alias-label-primary); }
+.navigation { flex: none; display: flex; width: 100%; max-width: 1200px; margin-inline: auto; padding-block: 12px clamp(20px, 5vh, 60px); }
+.navigation > :last-child { margin-inline-start: auto; }
+.settingsRow { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 0; border-bottom: .5px solid var(--dsw-alias-border-l2); }
+@media (max-width: 720px) {
+  .page.page { padding-inline: 24px; }
+  .content { padding-top: 32px; max-width: 480px; }
+  .heading h1 { font-size: 24px; }
+  .cards, .content[data-step='detail'] .cards { grid-template-columns: 1fr; gap: 12px; }
+  .card { min-height: 116px; padding: 16px 22px; border-radius: 20px; }
+  .art { height: 28px; margin-bottom: 6px; }
+  .art svg { max-height: 28px; }
+  .actions { margin-top: 20px; }
+}

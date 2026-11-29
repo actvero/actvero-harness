@@ -15,7 +15,7 @@ export class WorkbenchSelections {
    * @returns Admission status; removing or sending a chip consumes that selection until it changes.
    */
   update(input: SessionInput, snapshot: WorkbenchReferenceSnapshot | null): 'attached' | 'cleared' | 'dismissed' | 'busy' {
-    const occurrences = input.state.getSnapshot().occurrences
+    const { occurrences, phase } = input.state.getSnapshot()
     const previous = this.drafts.get(input)
     const current = occurrences.find(item => item.source === workbenchSelectionSource && (!previous || item.ref === previous.ref))
     if (!snapshot) {
@@ -24,6 +24,7 @@ export class WorkbenchSelections {
       return 'cleared'
     }
     const ref = encodeWorkbenchReference(snapshot)
+    if (phase === 'sending' && previous?.ref === ref) return 'dismissed'
     if (current?.ref === ref) { this.drafts.set(input, { ref }); return 'attached' }
     if (previous?.ref === ref) return 'dismissed'
     const insert = { source: workbenchSelectionSource, ref, label: snapshot.label, appearance: 'file' as const, clipboardText: ref }

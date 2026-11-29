@@ -372,6 +372,7 @@ describe.skipIf(!existsSync(join(repository, 'apps/desktop-host/lib/index.js')))
           undefined,
           undefined,
           undefined,
+          undefined,
           (message) => {
             if (message.type === 'actvero:experts:controlled') {
               const p = controls.get(message.id)
@@ -426,6 +427,9 @@ describe.skipIf(!existsSync(join(repository, 'apps/desktop-host/lib/index.js')))
         page.on('console', (message) => { if (['error', 'warning'].includes(message.type())) messages.push(message.text().split('\n')[0] ?? '') })
         try {
           await page.goto(ready.url)
+          const setup = page.getByRole('dialog', { name: /工作区做什么|workspace for/i })
+          await setup.getByRole('button', { name: /跳过设置|Skip setup/i }).click()
+          await setup.waitFor({ state: 'hidden' })
           if (scenario === 'create') {
             const capabilityCenter = page.getByRole('button', { name: '能力中心', exact: true })
             await capabilityCenter.waitFor()

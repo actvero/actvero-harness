@@ -97,7 +97,7 @@ it('creates, validates, loads and uses an AI checklist without host source edits
     await expect.poll(() => business.getAttribute('data-workbench-session')).not.toBe(firstSession)
     const secondSession = await business.getAttribute('data-workbench-session')
     expect(secondSession).toBeTruthy()
-    expect(ctx.sessionProjections.stateOf(ctx.agents.get(secondSession as SessionId)!.session, 'actveroWorkbench')?.object?.id).not.toBe('scope')
+    expect(ctx.actveroWorkbenchRuntime.selection(ctx.agents.get(secondSession as SessionId)!)?.object?.id).not.toBe('scope')
     await business.getByRole('button', { name: 'Select as context', exact: true }).nth(1).click()
     await chip.getByText('第二个独立任务', { exact: true }).waitFor()
     await business.getByRole('button', { name: 'Discuss task', exact: true }).first().click()
@@ -111,7 +111,7 @@ it('creates, validates, loads and uses an AI checklist without host source edits
     await input.press('Enter')
     const sessionId = await settled
     const agent = ctx.agents.get(sessionId)!
-    expect(ctx.sessionProjections.stateOf(agent.session, 'actveroWorkbench')?.object?.id).toBe('scope')
+    expect(ctx.actveroWorkbenchRuntime.selection(agent)?.object?.id).toBe('scope')
     const toolResult = agent.session.snapshotEvents().find(event => event.type === 'tool/result')
     if (toolResult?.type !== 'tool/result') throw new Error('Missing template tool result')
     expect(readWorkbenchResult(toolResult.data.meta)?.references[0]).toMatchObject({ objectId: 'scope', label: task })
@@ -125,7 +125,7 @@ it('creates, validates, loads and uses an AI checklist without host source edits
     await preview.getByRole('button', { name: 'Open object', exact: true }).click()
     await preview.waitFor({ state: 'hidden' })
     expect(await business.getByRole('checkbox').count()).toBe(1)
-    expect(ctx.sessionProjections.stateOf(agent.session, 'actveroWorkbench')?.object?.id).toBe('scope')
+    expect(ctx.actveroWorkbenchRuntime.selection(agent)?.object?.id).toBe('scope')
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       await page.setViewportSize({ width: 390, height: 844 })

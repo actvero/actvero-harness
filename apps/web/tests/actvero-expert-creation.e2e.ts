@@ -1,4 +1,5 @@
 /** 保存新闻稿专家后，通过真实 Host 召唤到独立会话，检查发给模型的材料。 */
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -64,7 +65,7 @@ it('creates and summons a local expert with its saved portrait and always-loaded
     await ctx.agentDefaultModel.saveSelection({ provider, model: 'fixture' })
     const author = await ctx.sessionController.create({ cwd: workspaceCwd })
     const call = async <T = unknown>(name: string, args: Record<string, unknown>) => {
-      const result = await ctx.tools.execute({ name, arguments: args, agent: ctx.agents.get(author.sessionId)!,
+      const result = await executeToolFixture(ctx, { name, arguments: args, agent: ctx.agents.get(author.sessionId)!,
         callId: ToolCallId(randomUUID()), signal: new AbortController().signal })
       if (result.isError) throw new Error(result.error.message)
       if (typeof result.value !== 'string') throw new Error('Expected a JSON text result')
@@ -86,7 +87,7 @@ it('creates and summons a local expert with its saved portrait and always-loaded
     expect(picked.sessionId).not.toBe(author.sessionId)
     expect(picked.selection).toMatchObject({ id, avatar: 'data:image/png;base64,' + portrait })
     const editor = ctx.agents.list().find(agent => agent.id === picked.sessionId)!
-    expect(ctx.sessionProjections.stateOf(editor.session, 'actveroExpert')?.selection).toEqual(picked.selection)
+    expect(await ctx.actveroExpertPolicy.selection(editor)).toEqual(picked.selection)
     for (const prompt of ['请给社区开放日新闻稿提纲。报名 120 人，签到 96 人。', '确认提纲，请成稿。']) {
       editor.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: prompt }] }))
       await editor.whenIdle()

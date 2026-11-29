@@ -4,7 +4,7 @@
     {
       "id": "native-office-preview",
       "package": "@deepseek-ai/dsh-client-ui-sidebar-documentpreview",
-      "version": "0.2.1-rc.3",
+      "version": "0.2.2-rc.5",
       "source": "workspace",
       "manifest": "packages/client/ui-sidebar-documentpreview/package.json",
       "qualification": "baseline-only"

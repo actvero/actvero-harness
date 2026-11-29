@@ -20,10 +20,10 @@ declare module '@deepseek-ai/cordis' {interface Context {
   actveroMcp:{ refresh():Promise<void>;names(sessionId:string):string[];ids(sessionId:string):string[]; owns(name:string):boolean }
 }}
 
-export function apply(ctx:Context){
+export async function apply(ctx:Context){
   if(!process.send)return
-  ctx.sessionProjections.register(expertProjection)
-  ctx.sessionProjections.register(connectorProjection)
+  const expertHandle = await ctx.sessionProjections.register(expertProjection)
+  const connectorHandle = await ctx.sessionProjections.register(connectorProjection)
   let disposed=false
   const pending=new Map<string,{ resolve(v:unknown):void;reject(e:Error):void;timer:NodeJS.Timeout }>()
   const request=<T>(action:string,input:Record<string,unknown>):Promise<T>=>new Promise((resolve,reject)=>{
@@ -31,7 +31,7 @@ export function apply(ctx:Context){
     pending.set(id,{ resolve:(v)=>{ resolve(v as T) },reject,timer });process.send?.({ type:'actvero:experts:request',id,action,input })
   })
   ctx.provide('actveroExpertAuthoring', { run: request, directory: creatorSkillDirectory, skill: { name: creatorSkill.name, description: creatorSkill.description, content: creatorSkill.content } })
-  const projection=(agent:Agent)=>{const value=ctx.sessionProjections.stateOf(agent.session,'actveroExpert');if(!value)throw new Error('expert_projection_unavailable');return value}
+  const projection=(agent:Agent)=>{const value=expertHandle.stateOf(agent.session);if(!value)throw new Error('expert_projection_unavailable');return value}
   const selected=async(agent:Agent,seen=new Set<string>()):Promise<ExpertSelection|null>=>{
     if(seen.has(agent.id))throw new Error('expert_lineage_invalid');seen.add(agent.id)
     const state=projection(agent);if(state.hasSelection)return state.selection
@@ -40,9 +40,9 @@ export function apply(ctx:Context){
     return null
   }
   const runtime=async(agent:Agent):Promise<ExpertRuntime|undefined>=>{const choice=await selected(agent);return choice?request<ExpertRuntime>('resolve',{ id:choice.snapshotId }):Promise.resolve(undefined)}
-  const choices=(agent:Agent)=>ctx.sessionProjections.stateOf(agent.session,'actveroConnectors')?.choices??[]
+  const choices=(agent:Agent)=>connectorHandle.stateOf(agent.session)?.choices??[]
   const connectorState=async(agent:Agent)=>request<{ added:string[];enabled:string[];ready:string[];rows:{ id:string;scope:string;name:string;description:string;required:boolean }[] }>('connector-state',{ sessionId:agent.id,snapshotId:(await selected(agent))?.snapshotId,choices:choices(agent) })
-  ctx.provide('actveroExpertPolicy',{ selection:agent=>selected(agent), connectors:async(agent:Agent)=>{const state=await connectorState(agent);return await selected(agent)||(ctx.get('actveroWorkbenchRuntime')&&ctx.sessionProjections.stateOf(agent.session,'actveroWorkbench'))?state.enabled:undefined} })
+  ctx.provide('actveroExpertPolicy',{ selection:agent=>selected(agent), connectors:async(agent:Agent)=>{const state=await connectorState(agent);return await selected(agent)||ctx.get('actveroWorkbenchRuntime')?.selection(agent)?state.enabled:undefined} })
   ctx.effect(()=>ctx.skills.register(creatorSkill))
   const authorTools = creationTools(request, async (path, exec) => {
     const fs = ctx.get('fs'), directory = ctx.get('workingDirectory')
@@ -63,17 +63,15 @@ export function apply(ctx:Context){
   // Resolve and await actual MCP registrations before DSH freezes the next model call.
   ctx.on('agent/pre-step',async({ agent,signal },next)=>{
     if(await selected(agent)){const plan=await runtime(agent);signal.throwIfAborted();if(plan)await request('activate',{ id:plan.snapshotId,sessionId:agent.id,choices:choices(agent) });signal.throwIfAborted();await ctx.actveroMcp.refresh();signal.throwIfAborted();const ready=new Set(ctx.actveroMcp.ids(agent.id)),awaitedEnabled=new Set((await connectorState(agent)).enabled);if(plan?.connectors.some(id=>(awaitedEnabled.has(id))&&!ready.has(id)))throw new Error('expert_connector_unavailable')}
-    else if(ctx.get('actveroWorkbenchRuntime')&&ctx.sessionProjections.stateOf(agent.session,'actveroWorkbench')){await ctx.actveroMcp.refresh();signal.throwIfAborted()}
+    else if(ctx.get('actveroWorkbenchRuntime')?.selection(agent)){await ctx.actveroMcp.refresh();signal.throwIfAborted()}
     return next()
   })
   ctx.on('system-prompt/assemble',async(_assembly,context,next)=>{
     const assembly=await next(),agent=ctx.agents.list().find(a=>a===context.scope);if(!agent)return assembly
     const plan=await runtime(agent);if(!plan)return assembly
-    const names=new Set(ctx.actveroMcp.names(agent.id))
     return { ...assembly,
       sections:[...assembly.sections,{ name:'actvero-expert',text:'{{actvero_expert}}' }],
       variables:{ ...assembly.variables,actvero_expert:`Expert: ${plan.expert.name} (${plan.expert.version})\n${plan.expert.instructions}\n\n${plan.skills.filter(s=>s.load==='always').map(skill=>ctx.skills.renderContent(skill)).join('\n\n')}` },
-      tools:assembly.tools.filter(t=>!ctx.actveroMcp.owns(t.name)||names.has(t.name)),
     }
   })
   ctx.on('tools/pre-execute',async(exec,next)=>{if(exec.agent&&ctx.actveroMcp.owns(exec.name)&&await selected(exec.agent)){await runtime(exec.agent);if(!ctx.actveroMcp.names(exec.agent.id).includes(exec.name))return { kind:'deny',reason:'expert_connector_denied' }}return next()})
@@ -110,7 +108,7 @@ export function apply(ctx:Context){
         choice={ snapshotId:lock.id,id:lock.expert.manifest.id,name:lock.expert.manifest.name,
           avatar:normalizeExpertSelectionAvatar(lock.expert.manifest.avatar),version:lock.expert.manifest.version }
       }
-      const previous=await selected(target),previousWorkbench=ctx.get('actveroWorkbenchRuntime')?ctx.sessionProjections.stateOf(target.session,'actveroWorkbench'):null;try{target.session.append('actvero/workbench',{ schemaVersion:1,selection:null });target.session.append('actvero/expert',{ schemaVersion:1,selection:choice });await ctx.actveroMcp.refresh();if(choice){const plan=await request<ExpertRuntime>('resolve',{ id:choice.snapshotId,...operation });const ready=new Set(ctx.actveroMcp.ids(target.id));const enabled=new Set((await connectorState(target)).enabled);if(plan.connectors.some(id=>enabled.has(id)&&!ready.has(id)))throw new Error('expert_connector_unavailable')}}catch(e){target.session.append('actvero/expert',{ schemaVersion:1,selection:previous });if(previousWorkbench){if(previousWorkbench.object)target.session.append('actvero/workbench',{ schemaVersion:2,selection:{ ...previousWorkbench,object:previousWorkbench.object } });else target.session.append('actvero/workbench',{ schemaVersion:1,selection:previousWorkbench })}await ctx.actveroMcp.refresh();throw e}
+      const previous=await selected(target),previousWorkbench=ctx.get('actveroWorkbenchRuntime')?.selection(target) ?? null;try{target.session.append('actvero/workbench',{ schemaVersion:1,selection:null });target.session.append('actvero/expert',{ schemaVersion:1,selection:choice });await ctx.actveroMcp.refresh();if(choice){const plan=await request<ExpertRuntime>('resolve',{ id:choice.snapshotId,...operation });const ready=new Set(ctx.actveroMcp.ids(target.id));const enabled=new Set((await connectorState(target)).enabled);if(plan.connectors.some(id=>enabled.has(id)&&!ready.has(id)))throw new Error('expert_connector_unavailable')}}catch(e){target.session.append('actvero/expert',{ schemaVersion:1,selection:previous });if(previousWorkbench){if(previousWorkbench.object)target.session.append('actvero/workbench',{ schemaVersion:2,selection:{ ...previousWorkbench,object:previousWorkbench.object } });else target.session.append('actvero/workbench',{ schemaVersion:1,selection:previousWorkbench })}await ctx.actveroMcp.refresh();throw e}
       await ctx.get('actveroWorkbenchRuntime')?.releaseSuperseded(target)
       if(choice)await request('record-use',{ id:choice.id }).catch(()=>{console.warn('[actvero-experts] Unable to save recent expert history')})
       return { sessionId:target.id,selection:choice }

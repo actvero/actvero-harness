@@ -1,4 +1,5 @@
 /** Workbench bundles reuse the native scoped Skill and MCP registries. */
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { Context } from '@deepseek-ai/cordis'
 import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -36,7 +37,7 @@ async function fixture() {
   await writeFile(join(bundle, 'dependencies.json'), JSON.stringify({ schemaVersion: 1, skills: [{ key: 'delivery', source: 'local', path: 'skills/delivery' }] }))
   const environment: WorkbenchRuntimeContext = { id: 'test:bundle' as WorkbenchRuntimeContext['id'], instanceId: 'instance' as WorkbenchRuntimeContext['instanceId'],
     version: '1.0.0', dataDirectory: data, resourcesDirectory: bundle, storage: 'custom', aiEnabled: true, sessionId: a.id, object: null }
-  const prepare = () => ctx.waterfall(scopeTarget(a, a), 'agent/pre-step', { agent: a, messages: [], turn: 1, step: 1, signal: new AbortController().signal }, async () => ({ kind: 'enter' as const, messages: [] }))
+  const prepare = () => ctx.waterfall(scopeTarget(a, a), 'agent/pre-step', { agent: a, messages: [], turn: 1, step: 1, modelSelection: { provider: 'fixture', model: 'fixture' }, signal: new AbortController().signal }, async () => ({ kind: 'enter' as const, messages: [] }))
   return { root, ctx, a, b, scopes, bundle, data, manifest, save, environment, prepare }
 }
 
@@ -44,7 +45,7 @@ it('caches packaged skills by version, preserves native invocation policy and wi
   const f = await fixture()
   const helper = new WorkbenchExpertBundle({ directory: f.bundle })
   const first = await helper.activate(f.scopes[0]!.ctx, f.environment, new AbortController().signal)
-  expect(first.expert?.instructions.replaceAll(f.data, '<data>').replaceAll(f.bundle, '<bundle>')).toMatchSnapshot()
+  expect(first.expert?.instructions.replaceAll(f.data, '<data>').replaceAll(join(f.bundle, 'skills', 'delivery'), '<bundle>/skills/delivery').replaceAll(f.bundle, '<bundle>')).toMatchSnapshot()
   expect(first.digest).toMatch(/^[a-f0-9]{64}$/u)
   expect((await f.ctx.skills.get('delivery', { scope: f.a }))?.resourceBase).toEqual({ kind: 'directory', path: join(f.bundle, 'skills/delivery') })
   expect(await f.ctx.skills.get('delivery', { scope: f.b })).toBeUndefined()
@@ -93,7 +94,7 @@ it('loads skills on demand and rejects missing or changed installed dependencies
   const installedHelper = new WorkbenchExpertBundle({ directory: f.bundle })
   await installedHelper.activate(f.scopes[1]!.ctx, { ...f.environment, sessionId: f.b.id }, new AbortController().signal)
   remove()
-  await expect(f.ctx.waterfall(scopeTarget(f.b, f.b), 'agent/pre-step', { agent: f.b, messages: [], turn: 1, step: 1, signal: new AbortController().signal }, async () => ({ kind: 'enter' as const, messages: [] }))).rejects.toMatchObject({ code: 'dependency-missing' })
+  await expect(f.ctx.waterfall(scopeTarget(f.b, f.b), 'agent/pre-step', { agent: f.b, messages: [], turn: 1, step: 1, modelSelection: { provider: 'fixture', model: 'fixture' }, signal: new AbortController().signal }, async () => ({ kind: 'enter' as const, messages: [] }))).rejects.toMatchObject({ code: 'dependency-missing' })
   f.ctx.skills.register({ ...installed, content: 'Changed instructions' })
   await expect(new WorkbenchExpertBundle({ directory: f.bundle }).activate(f.scopes[1]!.ctx, f.environment, new AbortController().signal)).rejects.toMatchObject({ code: 'dependency-changed' })
 })
@@ -129,7 +130,7 @@ lines.on('close', () => { writeFileSync(process.env.CLOSED_FILE, 'closed'); proc
   expect(f.ctx.tools.get(names[0]!, f.b)).toBeUndefined()
   expect(f.ctx.tools.get(names[0]!)).toBeUndefined()
   await f.prepare()
-  const result = await f.ctx.tools.execute({ agent: f.a, name: names[0]!, arguments: {}, callId: ToolCallId('save'), signal: new AbortController().signal })
+  const result = await executeToolFixture(f.ctx, { agent: f.a, name: names[0]!, arguments: {}, callId: ToolCallId('save'), signal: new AbortController().signal })
   expect(result.isError).toBe(false)
   expect(await readFile(join(f.data, 'delivery.txt'), 'utf8')).toBe('MCP saved')
   await f.scopes[0]!.dispose()

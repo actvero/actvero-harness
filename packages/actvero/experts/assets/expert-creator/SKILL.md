@@ -59,7 +59,7 @@ flowchart TD
 
 ## 3. 按同一格式提交方案，等用户确认
 
-读[设计说明](references/expert-design.md)与一个相近的[设计案例](examples/README.md)。按[方案模板](assets/proposal.md)直接向用户输出，完整效果见[版本发布说明编辑](examples/release-notes/proposal.md)。
+读[设计说明](references/expert-design.md)与一个相近的[设计案例](examples/README.zh.md)。按[方案模板](assets/proposal.md)直接向用户输出，完整效果见[版本发布说明编辑](examples/release-notes/proposal.md)。
 
 1. 给名称、简介和预期交付。用独立的 `text` 代码块给出完整的拟保存提示词。
 2. 用 `mermaid` 代码块画 **业务专家收到任务后的流程**，标明真实判断、补问、工具失败和交付分支。

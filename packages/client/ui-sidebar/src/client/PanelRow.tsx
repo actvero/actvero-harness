@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SidebarPanelMetadata, SidebarRootInjected, SidebarSectionOwnerProps } from './contract/slots.ts'
 import css from './SidebarRoot.module.css'
 
@@ -9,7 +9,7 @@ type PanelRowProps =
   & Pick<SidebarSectionOwnerProps, 'wide'>
   & Pick<PropsRuntime<'sidebar'>, 'usePanelInfo'>
   & Pick<InjectFace<SidebarRootInjected>, 'selectPanel' | 'trackEntryClick'>
-  & PropsRenderSlots<'sidebar.panellist' | 'sidebar.panellist.row'>
+  & PropsRenderSlots<'sidebar.panellist.row'> & PropsRenderFactories
 
 /** Identifies the official panels that report navigation analytics.
  * @param id Registered panel identifier.
@@ -24,7 +24,7 @@ export function officialEntry(id: string): 'plugin' | 'cron' | undefined {
  * @param props Panel metadata, presentation and navigation actions.
  * @returns The panel entry subscribed to its own selection state.
  */
-export function PanelRow({ id, label, wide, usePanelInfo, selectPanel, trackEntryClick, renderSlot }: PanelRowProps) {
+export function PanelRow({ id, label, wide, usePanelInfo, selectPanel, trackEntryClick, renderSlot, renderFactorySlot }: PanelRowProps) {
   const active = usePanelInfo(info => info.activePanelId === id)
   const onOpen = (): void => {
     const entry = officialEntry(id)
@@ -41,7 +41,7 @@ export function PanelRow({ id, label, wide, usePanelInfo, selectPanel, trackEntr
         onClick={onOpen}
       >
         <span className={css.panelGlyph} aria-hidden="true">
-          {renderSlot('sidebar.panellist', { size: wide ? 16 : 18, active }, { only: id })}
+          {renderFactorySlot('sidebar.panel.icon', { id, size: wide ? 16 : 18, active })}
         </span>
         {wide && (
           <span className={clsx(css.panelTitle, css.wide)}>
