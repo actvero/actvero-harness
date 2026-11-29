@@ -1310,6 +1310,31 @@ async function main(): Promise<void> {
     ...(process.platform === 'win32' ? { icon: nativeImage.createFromPath(trayIconPath) } : {}),
   })
 
+  const resumeFlag = '--actvero-workbench-restart='
+  let resumeNonce = process.argv.find(arg => arg.startsWith(resumeFlag))?.slice(resumeFlag.length) ?? null
+  let workbenchRestartPending = false
+  ipcMain.handle(DESKTOP_IPC.consumeWorkbenchRestart, (event) => {
+    assertMainApplication(event)
+    const nonce = resumeNonce
+    resumeNonce = null
+    return nonce
+  })
+  ipcMain.handle(DESKTOP_IPC.restartForWorkbench, async (event, nonce: unknown) => {
+    assertMainApplication(event)
+    if (typeof nonce !== 'string' || !/^[0-9a-f]{32}$/i.test(nonce)) throw new Error('Invalid restart request')
+    const busy = () => quitting || shellInstallerOwnsQuit || isMandatory()
+    if (workbenchRestartPending || busy()) return false
+    workbenchRestartPending = true
+    try {
+      if (!await quitConfirmation.confirm() || busy()) return false
+      assertMainApplication(event)
+      event.sender.session.flushStorageData()
+      app.relaunch({ args: [...process.argv.slice(1).filter(arg => !arg.startsWith(resumeFlag)), resumeFlag + nonce] })
+      quitWithoutConfirmation()
+      return true
+    } finally { workbenchRestartPending = false }
+  })
+
   if (process.platform === 'win32') {
     ipcMain.handle(DESKTOP_IPC.windowsMenu, (event, name: unknown, x: unknown, y: unknown) => {
       assertDesktopSender(event, ['app'])

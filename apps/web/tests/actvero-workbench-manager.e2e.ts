@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { chromium } from 'playwright'
 import { create } from 'tar'
-import type { PublishedWorkbench, WorkbenchArchiveSource } from '@actvero/dsh-client-account/protocol'
+import type { AccountSnapshot, PublishedWorkbench, WorkbenchArchiveSource } from '@actvero/dsh-client-account/protocol'
 import { initialShortcutConfig } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import { describe, expect, it, vi } from 'vitest'
 import { DesktopHostProcess } from '../../desktop/src/host-process.ts'
@@ -165,17 +165,17 @@ describe.skipIf(!existsSync(join(repository, 'apps/desktop-host/lib/index.js')))
           catch (error) { if (error.code !== 'incompatible-host') throw error; refused = true; }
           if (!refused) throw new Error('Client admitted an incompatible workbench');
           ctx.effect(() => ctx.actveroWorkbenches.register({
-            id: '${fixtureName}', name: '${title}', protocol: { schemaVersion: 1, hostApi: '^1' }, description: '整理活动结果与待跟进事项，汇总 Campaign Review 的渠道数据、反馈和负责人。', version: '1.0.0', category: 'content', iconUrl: 'data:image/png;base64,invalid', previewUrls: ${JSON.stringify(Array.from({ length: 5 }, () => 'data:image/png;base64,' + readFileSync(join(repository, 'packages/actvero/capability-ui/src/client/workbenches/assets/project-checklist.png')).toString('base64')))}
+            id: '${fixtureName}', name: '${title}', protocol: { schemaVersion: 1, hostApi: '^1' }, description: '整理活动结果与待跟进事项，汇总 Campaign Review 的渠道数据、反馈和负责人。', version: '1.0.0', category: 'content', iconUrl: 'data:image/png;base64,invalid', previewUrls: ${JSON.stringify(Array.from({ length: 5 }, () => 'data:image/png;base64,' + readFileSync(join(repository, 'packages/actvero/capability-ui/src/client/assets/project-checklist.png')).toString('base64')))}
           }, WorkspacePanel, { header: Header, store: createNavigation() }));
           ctx.effect(() => ctx.actveroWorkbenches.register({
             id: '${fixtureName}-single', name: '单图工作台', description: '单张图片的预览', version: '1.0.0',
-            previewUrls: ${JSON.stringify(['data:image/png;base64,' + readFileSync(join(repository, 'packages/actvero/capability-ui/src/client/workbenches/assets/project-checklist.png')).toString('base64')])}
+            previewUrls: ${JSON.stringify(['data:image/png;base64,' + readFileSync(join(repository, 'packages/actvero/capability-ui/src/client/assets/project-checklist.png')).toString('base64')])}
           }, Panel));
           ctx.effect(() => ctx.actveroWorkbenches.register({
             id: '${fixtureName}-long', name: '长简介工作台',
             description: ${JSON.stringify('汇总活动交付材料，核对负责人和业务进度。Review campaign deliverables and the next steps. '.repeat(45) + '完整介绍结尾')},
             author: 'ACTVERO 开发团队', version: '1.0.0',
-            previewUrls: ${JSON.stringify(Array.from({ length: 5 }, () => 'data:image/png;base64,' + readFileSync(join(repository, 'packages/actvero/capability-ui/src/client/workbenches/assets/project-checklist.png')).toString('base64')))}
+            previewUrls: ${JSON.stringify(Array.from({ length: 5 }, () => 'data:image/png;base64,' + readFileSync(join(repository, 'packages/actvero/capability-ui/src/client/assets/project-checklist.png')).toString('base64')))}
           }, Panel));
         } };
       }});`)
@@ -183,6 +183,14 @@ describe.skipIf(!existsSync(join(repository, 'apps/desktop-host/lib/index.js')))
       const development = join(root, 'checklist-source')
       const developerCommand = join(repository, 'scripts/actvero-workbench.client.ts')
       execFileSync(process.execPath, ['--import', 'tsx/esm', developerCommand, 'create', development, '@local/project-checklist', '--template', 'plain'], { cwd: repository })
+      const fixtureManifestPath = join(development, 'package.json')
+      const fixtureManifest = JSON.parse(readFileSync(fixtureManifestPath, 'utf8'))
+      fixtureManifest.exports['./assets/*'] = './lib/assets/*'
+      fixtureManifest.files = ['lib', 'lib/assets']
+      mkdirSync(join(development, 'assets'), { recursive: true })
+      cpSync(join(development, 'src/client/assets/project-checklist.png'), join(development, 'assets/preview.png'))
+      fixtureManifest.dsh.actveroWorkbenchPreviews = ['./assets/preview.png']
+      writeFileSync(fixtureManifestPath, JSON.stringify(fixtureManifest))
       execFileSync(process.execPath, ['--import', 'tsx/esm', developerCommand, 'pack', development, root], { cwd: repository })
       const checklistArchive = join(root, 'local-project-checklist-1.0.0.tgz')
 
@@ -458,22 +466,52 @@ describe.skipIf(!existsSync(join(repository, 'apps/desktop-host/lib/index.js')))
           let current: typeof first | undefined = first
           let downloads = 0
           let catalogAvailable = false
-          await page.exposeFunction('workbenchFixtureCatalog', () => {
+          let restartNonce: string | null = null
+          let restartRequests = 0
+          await page.exposeFunction('requestWorkbenchRestart', (nonce: string) => {
+            restartRequests++
+            restartNonce = nonce
+            return true
+          })
+          await page.exposeFunction('consumeWorkbenchRestart', () => {
+            const nonce = restartNonce
+            restartNonce = null
+            return nonce
+          })
+          let catalogRequests = 0
+          let checks = 0
+          let catalogGate: Promise<void> | undefined
+          let checkGate: Promise<void> | undefined
+          let catalogReplies = 0
+          const second = { ...first.release, workbenchId: 'a0000000-0000-4000-8000-000000000004',
+            name: '另一个工作台', packageName: '@local/another-workbench' }
+          await page.exposeFunction('workbenchFixtureCatalog', async () => {
+            catalogRequests++
+            const items = current ? [current.release, second] : []
+            await catalogGate
+            catalogReplies++
             if (!catalogAvailable) throw new Error('catalog unavailable')
-            return { scope: scopeKey, items: current ? [current.release] : [] }
+            return { scope: scopeKey, items }
           })
           await page.exposeFunction('workbenchFixtureDownload', (pin: WorkbenchArchiveSource) => {
             if (!current || pin.sha256 !== current.release.sha256 || pin.scope !== scopeKey) throw new Error('release unavailable')
             downloads++
             return current.path
           })
-          await page.exposeFunction('workbenchFixtureCheck', (pin: WorkbenchArchiveSource) => {
+          await page.exposeFunction('workbenchFixtureCheck', async (pin: WorkbenchArchiveSource) => {
+            checks++
+            await checkGate
             const usable = !!current && pin.scope === scopeKey && [first, latest].some(entry => entry.release.sha256 === pin.sha256)
             return { status: !usable ? 'unavailable' : current?.release.sha256 === pin.sha256 ? 'current' : 'update_available',
               adoptedUsable: usable }
           })
           await page.addInitScript(({ iconUrl, snapshot }) => {
+            const relaunch = globalThis as typeof globalThis & {
+              requestWorkbenchRestart: (nonce: string) => Promise<boolean>
+              consumeWorkbenchRestart: () => Promise<string | null>
+            }
             Object.assign(window, { dshDesktop: { protocolVersion: 1,
+              restartForWorkbench: relaunch.requestWorkbenchRestart, consumeWorkbenchRestart: relaunch.consumeWorkbenchRestart,
               keyboard: { subscribe: () => () => {}, closeWindow: async () => {} },
               shortcuts: { get: async () => ({ ...snapshot, status: 'ready' }),
                 subscribe: () => () => {}, recording: async () => {},
@@ -487,21 +525,34 @@ describe.skipIf(!existsSync(join(repository, 'apps/desktop-host/lib/index.js')))
               workbenchFixtureDownload: NonNullable<Window['actveroAccount']>['workbenchDownload']
               workbenchFixtureCheck: NonNullable<Window['actveroAccount']>['workbenchCheck']
             }
+            let tenantId = 'test-org'
+            const account = (): AccountSnapshot => ({
+              phase: 'ready', baseUrl: 'https://platform.example.test',
+              brand: { name: 'Actvero', wordmarkUrl: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1633 228"><path d="M0 0h1633v228H0z"/></svg>') },
+              user: { id: 'test-member', name: 'Member', avatarUrl: iconUrl }, organizations: [],
+              organization: { tenantId, memberId: 'test-member', name: 'Organization', status: 'active', needsLogin: false },
+              quota: { phase: 'idle', windows: [] },
+            })
+            const listeners = new Set<(value: AccountSnapshot) => void>()
+            window.addEventListener('fixture-switch-organization', () => {
+              tenantId = 'another-org'
+              for (const listener of listeners) listener(account())
+            })
             Object.defineProperty(window, 'actveroAccount', { value: {
-              snapshot: async () => ({
-                phase: 'ready', baseUrl: 'https://platform.example.test',
-                brand: { name: 'Actvero', wordmarkUrl: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1633 228"><path d="M0 0h1633v228H0z"/></svg>') },
-                user: { id: 'test-member', name: 'Member', avatarUrl: iconUrl }, organizations: [],
-                organization: { tenantId: 'test-org', memberId: 'test-member', name: 'Organization', status: 'active', needsLogin: false },
-                quota: { phase: 'idle', windows: [] },
-              }),
-              subscribe: () => () => {},
+              snapshot: async () => account(),
+              subscribe: (listener: (value: AccountSnapshot) => void) => {
+                listeners.add(listener)
+                return () => listeners.delete(listener)
+              },
               workbenchCatalog: fixture.workbenchFixtureCatalog,
               workbenchDownload: fixture.workbenchFixtureDownload,
               workbenchCheck: fixture.workbenchFixtureCheck,
             } })
           }, { iconUrl, snapshot: initialShortcutConfig() })
           await page.goto(browserUrl(ready.url))
+          const setup = page.getByRole('dialog', { name: '你准备用工作区做什么？' })
+          await setup.getByRole('button', { name: '跳过设置' }).click()
+          await setup.waitFor({ state: 'hidden' })
           await openManager()
           const home = page.getByRole('button', { name: '首页', exact: true })
           for (const colorScheme of ['light', 'dark'] as const) {
@@ -578,6 +629,40 @@ describe.skipIf(!existsSync(join(repository, 'apps/desktop-host/lib/index.js')))
           await details.getByRole('button', { name: '打开', exact: true }).click()
           await scope.waitFor()
           expect(downloads).toBe(1)
+          await openManager()
+          const slowCatalog = Promise.withResolvers<undefined>()
+          const slowCheck = Promise.withResolvers<undefined>()
+          catalogGate = slowCatalog.promise
+          checkGate = slowCheck.promise
+          const requestsBefore = catalogRequests
+          const checksBefore = checks
+          await showPlatform()
+          await expect.poll(() => catalogRequests).toBe(requestsBefore + 1)
+          await page.getByRole('tab', { name: '我的工作台', exact: true }).click()
+          await showPlatform()
+          const otherCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: '另一个工作台' }) })
+          expect(await otherCard.getByRole('button', { name: '使用', exact: true }).isDisabled()).toBe(true)
+          await platformCard.getByRole('button', { name: '打开', exact: true }).click()
+          await platformCard.getByRole('button', { name: '正在检查…', exact: true }).waitFor()
+          expect(await otherCard.getByRole('button', { name: '正在检查…', exact: true }).count()).toBe(0)
+          expect(await scope.isVisible()).toBe(false)
+          checkGate = undefined
+          slowCheck.resolve(undefined)
+          await scope.waitFor()
+          expect(checks).toBe(checksBefore + 1)
+          expect(catalogRequests).toBe(requestsBefore + 1)
+          expect(downloads).toBe(1)
+          catalogAvailable = false
+          catalogGate = undefined
+          slowCatalog.resolve(undefined)
+          await openManager()
+          await showPlatform()
+          await page.getByRole('alert').getByText('无法加载平台工作台，请检查网络').waitFor()
+          expect(await platformCard.getByRole('button', { name: '打开', exact: true }).isEnabled()).toBe(true)
+          expect(await otherCard.getByRole('button', { name: '使用', exact: true }).isDisabled()).toBe(true)
+          catalogAvailable = true
+          await page.getByRole('button', { name: '重试', exact: true }).click()
+          await page.getByRole('button', { name: '重试', exact: true }).waitFor({ state: 'hidden' })
           current = latest
           await openManager()
           await showPlatform()
@@ -590,16 +675,51 @@ describe.skipIf(!existsSync(join(repository, 'apps/desktop-host/lib/index.js')))
           await openManager()
           await showPlatform()
           await platformCard.getByRole('button', { name: '更新并打开', exact: true }).click()
-          await restartNotice.waitFor({ timeout: 40_000 })
+          const restartDialog = page.getByRole('dialog', { name: '重启 Harness 以打开工作台？' })
+          await restartDialog.getByText(/项目清单.*v1\.1\.0/).waitFor({ timeout: 40_000 })
+          await restartDialog.getByRole('button', { name: '稍后', exact: true }).click()
+          await restartDialog.waitFor({ state: 'hidden' })
+          expect(restartRequests).toBe(0)
           expect(downloads).toBe(2)
-          await restart()
-          await installed.getByText(/v1.1.0/).waitFor()
-          await installed.getByRole('button', { name: '打开', exact: true }).click()
-          await scope.waitFor()
+          await platformCard.getByRole('button', { name: '待重启', exact: true }).click()
+          await restartDialog.getByRole('button', { name: '立即重启', exact: true }).click()
+          await expect.poll(() => restartRequests).toBe(1)
+          await page.goto('about:blank')
+          await host?.stop()
+          const relaunched = await startHost()
+          await page.goto(browserUrl(relaunched.url))
+          try { await scope.waitFor({ timeout: 40_000 }) }
+          catch (error) {
+            console.error('Updated workbench did not reopen', { restartRequests, consumed: restartNonce === null,
+              checks, errors, screen: (await page.locator('body').innerText()).slice(0, 1000) })
+            throw error
+          }
+          expect(restartNonce).toBeNull()
+          await openManager()
+          await showPlatform()
+          await platformCard.getByRole('button', { name: '打开', exact: true }).waitFor()
+          await page.getByRole('tab', { name: '我的工作台', exact: true }).click()
+          const oldCatalog = Promise.withResolvers<undefined>()
+          catalogGate = oldCatalog.promise
+          const beforeRevoke = catalogRequests
+          await showPlatform()
+          await expect.poll(() => catalogRequests).toBe(beforeRevoke + 1)
           current = undefined
+          await platformCard.getByRole('button', { name: '打开', exact: true }).click()
+          await page.getByText('当前组织无法使用这个工作台。请检查账号或联系管理员。', { exact: true }).waitFor()
+          expect(await scope.isVisible()).toBe(false)
+          catalogGate = undefined
+          const beforeSwitch = catalogReplies
+          await page.evaluate(() => window.dispatchEvent(new Event('fixture-switch-organization')))
+          await expect.poll(() => catalogReplies).toBe(beforeSwitch + 1)
+          await platformCard.waitFor({ state: 'hidden' })
+          oldCatalog.resolve(undefined)
+          await expect.poll(() => catalogReplies).toBe(beforeSwitch + 2)
+          await page.getByRole('status').filter({ hasText: '当前组织没有向你开放的工作台。' }).waitFor()
+          expect(await platformCard.count()).toBe(0)
           await openManager()
           await installed.getByRole('button', { name: '打开', exact: true }).click()
-          await page.getByRole('alert').filter({ hasText: '当前组织无法使用这个工作台。请检查账号或联系管理员。' }).waitFor()
+          await page.getByRole('region', { name: '项目清单', exact: true }).getByRole('alert').getByText('当前组织无法使用这个工作台。请检查账号或联系管理员。').waitFor()
           expect(await scope.isVisible()).toBe(false)
           expect(downloads).toBe(2)
 
@@ -1322,7 +1442,7 @@ describe.skipIf(!existsSync(join(repository, 'apps/desktop-host/lib/index.js')))
         const aiManifest = JSON.parse(readFileSync(aiManifestPath, 'utf8')) as { icon?: string }
         aiManifest.icon = './assets/icon.png'
         writeFileSync(aiManifestPath, JSON.stringify(aiManifest))
-        const iconBytes = readFileSync(join(repository, 'packages/actvero/capability-ui/src/client/workbenches/assets/project-checklist-dark.png'))
+        const iconBytes = readFileSync(join(repository, 'packages/actvero/capability-ui/src/client/assets/project-checklist-dark.png'))
         writeFileSync(join(aiDevelopment, 'assets/icon.png'), iconBytes)
         const packageIconUrl = `data:image/png;base64,${iconBytes.toString('base64')}`
         execFileSync(process.execPath, ['--import', 'tsx/esm', developerCommand, 'pack', aiDevelopment, root], { cwd: repository })

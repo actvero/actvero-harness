@@ -89,6 +89,7 @@ const harness = await vi.hoisted(async () => {
       openDevTools: vi.fn(),
       getURL: () => this.urls.at(-1) ?? '',
       mainFrame: { url: '' },
+      session: { flushStorageData: vi.fn() },
       getZoomFactor: () => 1,
       isDestroyed: () => this.destroyed,
       setIgnoreMenuShortcuts: vi.fn(),
@@ -1469,7 +1470,7 @@ describe('desktop main startup', () => {
     harness.hosts[0]!.url = `${protocol}//127.0.0.1:3080/?token=test`
     harness.hosts[0]!.ready.resolve()
     await Promise.resolve(invoke(DESKTOP_IPC.boot))
-    expect(harness.connectWelcome).toHaveBeenCalledWith(`${protocol}//127.0.0.1:3080/?token=test`, 'test-cookie')
+    expect(harness.connectWelcome).toHaveBeenCalledWith(`${protocol}//127.0.0.1:3080`, 'test-cookie')
     expect(harness.removeLegacyHostCookies).toHaveBeenCalledWith(harness.hostCookies, `${protocol}//127.0.0.1:3080/?token=test`)
     const handler = harness.socketHeaders.mock.calls[0]![1] as (
       details: { url: string; webContentsId: number; requestHeaders: Record<string, string> },
@@ -1503,6 +1504,30 @@ describe('desktop main startup', () => {
     await Promise.resolve(invoke(DESKTOP_IPC.boot))
     await vi.waitFor(() => { expect(console.error).toHaveBeenCalledWith('desktop: legacy Host cookie cleanup failed', failure) })
     expect(harness.connectWelcome).toHaveBeenCalled()
+  })
+
+  it('relaunches for an updated workbench only after the main window confirms and consumes its handoff once', async () => {
+    const previous = 'b2c6d5c8b95441bca3bc80715ee4b070'
+    const requested = '89dd704a1a9f4e6bae007a26a44e88ac'
+    vi.stubGlobal('process', { ...process, argv: ['desktop', '--keep-this', '--actvero-workbench-restart=' + previous] })
+    await readyForUpdate()
+    const window = harness.windows[0]!
+    const event = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
+    const consume = harness.handlers.get(DESKTOP_IPC.consumeWorkbenchRestart)!
+    const restart = harness.handlers.get(DESKTOP_IPC.restartForWorkbench)!
+    expect(() => consume({ ...event, sender: {} })).toThrow()
+    expect(consume(event)).toBe(previous)
+    expect(consume(event)).toBeNull()
+    await expect(restart({ ...event, sender: {} }, requested)).rejects.toThrow()
+    await expect(restart(event, 'invalid')).rejects.toThrow()
+    harness.hosts.at(-1)!.inspectQuit.mockResolvedValueOnce({ activeTasks: true, scheduledTasks: false })
+    harness.dialog.showMessageBox.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+    await expect(restart(event, requested)).resolves.toBe(false)
+    expect(harness.app.relaunch).not.toHaveBeenCalled()
+    await expect(restart(event, requested)).resolves.toBe(true)
+    expect(window.webContents.session.flushStorageData).toHaveBeenCalledOnce()
+    expect(harness.app.relaunch).toHaveBeenCalledExactlyOnceWith({ args: ['--keep-this', '--actvero-workbench-restart=' + requested] })
+    expect(harness.app.quit).toHaveBeenCalled()
   })
 
   it('shares login key discovery with onboarding and rejects foreign renderers', async () => {

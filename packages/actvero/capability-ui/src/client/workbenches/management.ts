@@ -40,6 +40,7 @@ export interface WorkbenchManagement {
   diagnostic: string
   pendingUpdate: WorkbenchUpdate | null
   pendingBuilds: readonly string[]
+  updatedForRestart: { name: string; version: string } | null
   restart: readonly string[]
 }
 
@@ -55,7 +56,7 @@ export function createWorkbenchManagement(
   beforeChange: (name: string) => Promise<'activeConversation' | 'sessionStateUnavailable' | null>,
 ) {
   let state: WorkbenchManagement = {
-    bundles: [], refreshing: false, inventoryFailed: false, busy: null, notice: null, diagnostic: '', pendingUpdate: null, pendingBuilds: [], restart: [],
+    bundles: [], refreshing: false, inventoryFailed: false, busy: null, notice: null, diagnostic: '', pendingUpdate: null, pendingBuilds: [], restart: [], updatedForRestart: null,
   }
   let blockedInstall: WorkbenchInstall | undefined
   let disposed = false
@@ -113,6 +114,10 @@ export function createWorkbenchManagement(
           blockedInstall = installRequest
           update({ pendingBuilds })
           return false
+        }
+        const replacement = installRequest?.options.replace
+        if (result.value.application === 'restart-required' && replacement && installRequest?.options.enabled) {
+          update({ updatedForRestart: { name: target, version: replacement.nextVersion } })
         }
         outcome(result.value)
         return result.value.application === 'applied'
@@ -199,6 +204,8 @@ export function createWorkbenchManagement(
         update({ busy: null })
       }
     },
+    dismissRestart() { update({ updatedForRestart: null }) },
+    offerRestart(name: string, version: string) { update({ updatedForRestart: { name, version } }) },
     cancelUpdate() { if (!state.busy) update({ pendingUpdate: null }) },
     async confirmUpdate() {
       const pending = state.pendingUpdate

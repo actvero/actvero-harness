@@ -49,6 +49,12 @@ const businessPanel = 'actvero-workbench-business' as MainPanelId
 type WorkbenchAccessError = 'platformDenied' | 'platformCheckFailed'
 type WorkbenchOpenError = 'openFailed' | 'openUnavailable' | 'openDataUnavailable'
 
+const restartKey = 'actvero.workbenches.restart.v1'
+interface WorkbenchRestartBridge {
+  restartForWorkbench(nonce: string): Promise<boolean>
+  consumeWorkbenchRestart(): Promise<string | null>
+}
+
 const selectionKey = 'actvero.workbenches.selected.v1'
 const visibilityKey = 'actvero.workbenches.visibility.v1'
 
@@ -76,9 +82,12 @@ function readSelection(): string | null {
 /** Profile catalog and foreground view state consumed by the registered slots. */
 export interface WorkbenchView extends WorkbenchManagement {
   location: WorkbenchObjectLocation | null
-  platform: { phase: 'login' | 'loading' | 'ready' | 'failed'; catalog?: PublishedWorkbenchCatalog }
+  platform: { phase: 'login' | 'loading' | 'ready' | 'failed'; catalog?: PublishedWorkbenchCatalog | undefined }
   cleanupProviders?: readonly string[]
   catalogSource: 'local' | 'platform'
+  checkingPublished: string | null
+  restarting: boolean
+  canRestart: boolean
   accessEpoch: number
   accessError: WorkbenchAccessError | null
   entries: readonly ActveroWorkbench[]
@@ -107,8 +116,9 @@ export interface WorkbenchAction extends Omit<ReturnType<typeof createWorkbenchM
   copyDevelopmentInstructions(): Promise<void>
   selectCatalogSource(source: WorkbenchView['catalogSource']): void
   open(id: string): void
+  restartAndOpen(): Promise<void>
   refreshPlatform(): Promise<void>
-  usePublished(release: PublishedWorkbench): Promise<void>
+  usePublished(release: PublishedWorkbench, installedOnly?: boolean): Promise<void>
   setEnabled(name: string, enabled: boolean): Promise<void>
   back(): void
   context(instanceId: WorkbenchInstanceId | null): WorkbenchClientContext
@@ -160,9 +170,11 @@ export async function registerWorkbenches(ctx: Context): Promise<void> {
     id: 'builtin:project-checklist', name: t('sampleName'), description: t('sampleDescription'), category: 'office', version: '1.0.0',
     previewUrls: [checklistPreview, checklistProgressPreview, checklistReviewPreview, checklistCompletedPreview, checklistDarkPreview],
   }] : []
+  const desktop = (window as Window & { dshDesktop?: Partial<WorkbenchRestartBridge> }).dshDesktop
+  const canRestart = !!desktop?.restartForWorkbench && !!desktop.consumeWorkbenchRestart
   const management = createWorkbenchManagement(ctx.remote.pluginManager, (state) => {
     const notice = state.notice
-    if (notice && notice !== view.notice) {
+    if (notice && notice !== view.notice && !(notice === 'restart' && state.updatedForRestart && canRestart)) {
       if (state.diagnostic) ctx.logger.warn('Workbench package operation: %s', state.diagnostic)
       ctx.capabilityHub.notify(typeof notice === 'string' ? t(notice) : t(notice.kind, {
         requiredHostApi: notice.requiredHostApi, currentHostApi: notice.currentHostApi,
@@ -179,7 +191,7 @@ export async function registerWorkbenches(ctx: Context): Promise<void> {
   })
   let view: WorkbenchView = { ...management.initial, cleanupProviders: providers.value.map(entry => entry.id),
     entries: examples, remembered: [], opened: readSelection(),
-    catalogSource: 'local', platform: { phase: 'login' }, accessEpoch: 0, accessError: null,
+    catalogSource: 'local', platform: { phase: 'login' }, checkingPublished: null, restarting: false, canRestart, accessEpoch: 0, accessError: null,
     instance: null, location: null, preparing: false, openError: null, chat: null, chatCollapsed: true,
     chatPreparing: false, visibility: readVisibility(), canOpenDirectory: false, catalogButtons: {} }
   const listeners = new Set<() => void>()
@@ -197,33 +209,39 @@ export async function registerWorkbenches(ctx: Context): Promise<void> {
   const bridge = window.actveroAccount
   let account: AccountSnapshot | null = null
   let accountKey: string | undefined
-  let catalogRequest = 0
+  let catalogLoad: Promise<void> | undefined
   const ready = () => account?.phase === 'ready' && account.organization?.status === 'active' && !account.organization.needsLogin
   const refreshPlatform = async () => {
     if (!bridge?.workbenchCatalog || !ready()) return
-    const request = ++catalogRequest
-    update({ platform: { phase: 'loading', ...(view.platform.catalog ? { catalog: view.platform.catalog } : {}) } })
-    try {
-      const catalog = await bridge.workbenchCatalog()
-      if (request === catalogRequest) update({ platform: { phase: 'ready', catalog } })
-    } catch (error) {
+    if (catalogLoad) return catalogLoad
+    const epoch = view.accessEpoch
+    const current = () => epoch === view.accessEpoch && mounted()
+    const cached = view.platform.catalog
+    update({ platform: { phase: 'loading', catalog: cached } })
+    catalogLoad = bridge.workbenchCatalog().then((catalog) => {
+      if (current()) update({ platform: { phase: 'ready', catalog } })
+    }).catch((error: unknown) => {
+      if (!current()) return
       ctx.logger.warn('Unable to list platform workbenches: %s', error)
-      if (request === catalogRequest) update({ platform: { phase: 'failed' } })
-    }
+      update({ platform: { phase: 'failed', catalog: cached } })
+    }).finally(() => { if (current()) catalogLoad = undefined })
+    return catalogLoad
   }
   const installed = (id: string) => view.bundles.find(bundle => bundle.installed && bundle.name === id)
   const checkAccess = async (id: string): Promise<WorkbenchAccessError | null> => {
     if (id === 'builtin:project-checklist') return null
     if (!installed(id) || view.inventoryFailed) await management.refresh()
     if (view.inventoryFailed) return 'platformCheckFailed'
-    const source = workbenchArchiveSource(installed(id)?.source)
+    const installedSource = installed(id)?.source
+    const source = workbenchArchiveSource(installedSource)
     if (!source) return null
     if (!bridge?.workbenchCheck || !ready()) return 'platformDenied'
     const epoch = view.accessEpoch
     try {
       const result = await bridge.workbenchCheck(source)
+      if (view.accessEpoch !== epoch || installed(id)?.source !== installedSource) return 'platformDenied'
       if (result.status !== 'current') void refreshPlatform()
-      return view.accessEpoch === epoch && result.adoptedUsable ? null : 'platformDenied'
+      return result.adoptedUsable ? null : 'platformDenied'
     } catch (error) {
       ctx.logger.warn('Unable to check installed workbench: %s', error)
       return 'platformCheckFailed'
@@ -359,7 +377,7 @@ export async function registerWorkbenches(ctx: Context): Promise<void> {
     },
     location: view.location?.instanceId === instanceId ? view.location : null }
   }
-  const load = async (id: string, target?: WorkbenchInstanceId, signal?: AbortSignal) => {
+  const load = async (id: string, target?: WorkbenchInstanceId, signal?: AbortSignal, access?: Promise<WorkbenchAccessError | null>) => {
     signal?.throwIfAborted()
     const reusable = view.opened === id && view.instance && !view.preparing && !view.openError
       && (!target || target === view.instance.instanceId) ? view.instance : null
@@ -369,14 +387,14 @@ export async function registerWorkbenches(ctx: Context): Promise<void> {
       update({ opened: id, instance: null, location: null, preparing: true, openError: null, accessError: null })
     }
     try {
-      const accessError = await checkAccess(id)
+      const accessError = await (access ?? checkAccess(id))
       if (generation !== navigation || !mounted()) return
+      signal?.throwIfAborted()
       if (accessError) {
         releaseChat()
         update({ instance: null, location: null, preparing: false, accessError })
         return
       }
-      signal?.throwIfAborted()
       if (reusable) { update({ accessError: null }); return reusable }
       const opened = await runtime.open(id)
       const result = target ? await ctx.remote.actveroWorkbench.read({ instanceId: target }) : null
@@ -513,6 +531,27 @@ export async function registerWorkbenches(ctx: Context): Promise<void> {
   }
 
   const { initial: _initial, dispose: _dispose, installPublished, report, setEnabled, maintain, ...operations } = management
+  const open = (id: string, access?: Promise<WorkbenchAccessError | null>) => {
+    if (!view.entries.some(entry => entry.id === id)) return
+    linkedSession = null
+    displaying.abort()
+    const opening = load(id, undefined, undefined, access)
+    const generation = navigation
+    void opening.then(() => {
+      if (generation !== navigation || !mounted() || view.accessError) return
+      action.restoreChat()
+    }).catch((error: unknown) => {
+      if (generation !== navigation || !mounted() || view.openError) return
+      ctx.logger.warn('Unable to restore workbench navigation: %s', error)
+      failed()
+    })
+    try {
+      localStorage.setItem(selectionKey, id)
+    } catch (error) {
+      console.warn('Unable to save workbench selection', error)
+    }
+    selectPanel(businessPanel)
+  }
   const action: WorkbenchAction = {
     async removeWithData(id, version) {
       await maintain(id, async () => {
@@ -562,27 +601,35 @@ export async function registerWorkbenches(ctx: Context): Promise<void> {
       }
       ctx.capabilityHub.notify(t('copied'), 'success')
     },
-    selectCatalogSource(source) { update({ catalogSource: source }) },
-    open(id) {
-      if (!view.entries.some(entry => entry.id === id)) return
-      linkedSession = null
-      displaying.abort()
-      const opening = load(id)
-      const generation = navigation
-      void opening.then(() => {
-        if (generation !== navigation || !mounted() || view.accessError) return
-        action.restoreChat()
-      }).catch((error: unknown) => {
-        if (generation !== navigation || !mounted() || view.openError) return
-        ctx.logger.warn('Unable to restore workbench navigation: %s', error)
-        failed()
-      })
-      try {
-        localStorage.setItem(selectionKey, id)
-      } catch (error) {
-        console.warn('Unable to save workbench selection', error)
+    selectCatalogSource(source) {
+      if (source !== view.catalogSource) ctx.layout.beginNavigation()
+      update({ catalogSource: source })
+    },
+    open,
+    async restartAndOpen() {
+      const target = view.updatedForRestart
+      if (!target || !desktop?.restartForWorkbench || view.restarting || view.busy) return
+      const bundle = installed(target.name)
+      if (!bundle?.enabled || bundle.version !== target.version || (!bundle.restartRequired && !view.restart.includes(target.name))) {
+        action.dismissRestart()
+        ctx.capabilityHub.notify(t('changedElsewhere'))
+        return
       }
-      selectPanel(businessPanel)
+      update({ restarting: true })
+      try {
+        const bytes = crypto.getRandomValues(new Uint8Array(16))
+        const nonce = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+        const platformSource = workbenchArchiveSource(bundle.source)
+        if (platformSource && (!ready() || !accountKey)) throw new Error('Workbench account unavailable')
+        const owner = platformSource ? accountKey : null
+        localStorage.setItem(restartKey, JSON.stringify({ ...target, nonce, owner, source: bundle.source }))
+        if (await desktop.restartForWorkbench(nonce)) return
+        localStorage.removeItem(restartKey)
+      } catch (error) {
+        ctx.logger.warn('Unable to restart for workbench: %s', error)
+        ctx.capabilityHub.notify(t('restartFailed'))
+      }
+      update({ restarting: false })
     },
     refreshPlatform,
     async setEnabled(id, enabled) {
@@ -592,18 +639,56 @@ export async function registerWorkbenches(ctx: Context): Promise<void> {
       }
       await setEnabled(id, enabled)
     },
-    async usePublished(release) {
+    async usePublished(release, installedOnly = false) {
       const catalog = view.platform.catalog
-      if (view.platform.phase !== 'ready' || !catalog || !bridge?.workbenchDownload || view.busy) return
+      if (!catalog?.items.includes(release) || !ready() || view.busy || view.inventoryFailed
+        || view.pendingBuilds.length || view.checkingPublished === release.packageName) return
+      const bundleAtClick = installed(release.packageName)
+      const intent = publishedWorkbenchAction(release, catalog.scope, bundleAtClick)
+      if (view.restart.includes(release.packageName)) return
+      const canOpenInstalled = () => {
+        const bundle = installed(release.packageName)
+        return bundle?.enabled && !bundle.error && !bundle.restartRequired && !view.restart.includes(bundle.name)
+          && bundle.source === bundleAtClick?.source
+          && view.entries.some(entry => entry.id === bundle.name && entry.version === bundle.version)
+      }
+      if ((intent === 'open' || (installedOnly && intent === 'updateAndOpen')) && canOpenInstalled()) {
+        const id = release.packageName
+        const signal = ctx.layout.beginNavigation()
+        const clear = () => update({ checkingPublished: null })
+        signal.addEventListener('abort', clear, { once: true })
+        update({ checkingPublished: id })
+        try {
+          const access = checkAccess(id)
+          const error = await access
+          if (signal.aborted || !mounted()) return
+          if (error) { ctx.capabilityHub.notify(t(error)); return }
+          if (!canOpenInstalled() || view.inventoryFailed || view.busy || view.pendingBuilds.length) {
+            ctx.capabilityHub.notify(t('changedElsewhere'))
+            return
+          }
+          open(id, access)
+        } finally {
+          signal.removeEventListener('abort', clear)
+          if (!signal.aborted && mounted()) clear()
+        }
+        return
+      }
+      if (installedOnly || view.platform.phase !== 'ready' || !bridge?.workbenchDownload) return
       const download = bridge.workbenchDownload.bind(bridge)
       const epoch = view.accessEpoch
       const signal = ctx.layout.beginNavigation()
       pendingOpen = undefined
       const stillCurrent = () => view.accessEpoch === epoch && ctx.fiber.uid !== null
       await management.refresh()
-      if (!stillCurrent() || view.busy || view.inventoryFailed) return
+      if (!stillCurrent() || signal.aborted || view.busy || view.inventoryFailed || view.pendingBuilds.length) return
       const bundle = installed(release.packageName)
       const operation = publishedWorkbenchAction(release, catalog.scope, bundle)
+      if (operation !== intent || view.platform.phase !== 'ready' || !view.platform.catalog?.items.some(item =>
+        item.workbenchId === release.workbenchId && item.versionId === release.versionId && item.sha256 === release.sha256)) {
+        report('changedElsewhere')
+        return
+      }
       if (operation === 'restartState') { report('restart'); return }
       if (operation === 'platformConflict') { report('platformConflict'); return }
       if (operation === 'open') {
@@ -613,7 +698,7 @@ export async function registerWorkbenches(ctx: Context): Promise<void> {
         }
         const error = await checkAccess(release.packageName)
         if (error) { report(error); return }
-        if (!stillCurrent() || !await setEnabled(release.packageName, true)) return
+        if (!stillCurrent() || signal.aborted || !await setEnabled(release.packageName, true)) return
       } else if (!await installPublished(release, catalog.scope,
         () => download({ ...release, scope: catalog.scope }), stillCurrent)) {
         if (stillCurrent()) void refreshPlatform()
@@ -786,10 +871,13 @@ export async function registerWorkbenches(ctx: Context): Promise<void> {
     if (bridge) {
       const changed = (snapshot: AccountSnapshot | null) => {
         account = snapshot
-        const key = snapshot && JSON.stringify([snapshot.baseUrl, snapshot.user?.id, snapshot.organization?.memberId, ready()])
+        const key = snapshot && JSON.stringify([snapshot.baseUrl, snapshot.user?.id,
+          snapshot.organization?.tenantId, snapshot.organization?.memberId, ready()])
         if ((key ?? undefined) === accountKey) return
         accountKey = key ?? undefined
-        catalogRequest++
+        catalogLoad = undefined
+        if (view.updatedForRestart) action.dismissRestart()
+        if (view.checkingPublished) ctx.layout.beginNavigation()
         pendingOpen = undefined
         update({ accessEpoch: view.accessEpoch + 1, platform: { phase: ready() ? 'loading' : 'login' } })
         if (view.opened && workbenchArchiveSource(installed(view.opened)?.source)) {
@@ -806,7 +894,42 @@ export async function registerWorkbenches(ctx: Context): Promise<void> {
       }).catch((error: unknown) =>{  ctx.logger.warn('Unable to read the workbench account: %s', error) })
     }
     refresh()
-    return () => { catalogRequest++; management.dispose(); for (const dispose of disposers) dispose() }
+    return () => { management.dispose(); for (const dispose of disposers) dispose() }
+  })
+
+  const consumeRestart = desktop?.consumeWorkbenchRestart
+  if (consumeRestart) ctx.effect(() => {
+    const lifetime = new AbortController()
+    let unsubscribe: (() => void) | undefined
+    const finish = () => { unsubscribe?.(); lifetime.abort() }
+    void consumeRestart().then((nonce) => {
+      if (!nonce || lifetime.signal.aborted) return
+      const saved = localStorage.getItem(restartKey)
+      if (!saved) return
+      localStorage.removeItem(restartKey)
+      const target = JSON.parse(saved) as { nonce?: unknown; name?: unknown; version?: unknown; owner?: unknown; source?: unknown }
+      if (!target || target.nonce !== nonce || typeof target.name !== 'string' || typeof target.version !== 'string') return
+      const id = target.name
+      // Startup also restores the last conversation. Only a new user action supersedes this explicit launch target.
+      for (const event of ['pointerdown', 'keydown']) document.addEventListener(event, finish, { capture: true, signal: lifetime.signal })
+      const resume = () => {
+        if (target.owner !== null && !ready()) return
+        if (target.owner !== null && target.owner !== accountKey) { finish(); return }
+        if (view.refreshing || view.inventoryFailed) return
+        const bundle = installed(id)
+        if (!bundle?.enabled || bundle.version !== target.version || bundle.source !== target.source || bundle.restartRequired) {
+          finish()
+          ctx.logger.warn('Updated workbench no longer matches the restart request: %s', id)
+          return
+        }
+        if (!view.entries.some(entry => entry.id === id && entry.version === target.version)) return
+        finish()
+        open(id)
+      }
+      unsubscribe = source.subscribe(resume)
+      resume()
+    }).catch((error: unknown) => { ctx.logger.warn('Unable to restore updated workbench: %s', error) })
+    return finish
   })
 
   const inject = () => ({ hooks: { view: source }, action,

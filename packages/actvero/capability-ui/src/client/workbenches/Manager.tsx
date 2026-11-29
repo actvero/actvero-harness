@@ -108,17 +108,19 @@ function CardPreviews({ name, previews = [], showPreview, t }: Locale & {
 
 type ManageAction = 'update' | 'enable' | 'disable' | 'remove' | 'directory'
 
-function ManagementActions({ entry, t, open, manage, blocked, details, canOpenDirectory }: Locale & {
+function ManagementActions({ entry, t, open, manage, blocked, details, canOpenDirectory, canRestart }: Locale & {
   entry: WorkbenchItem
   open: () => void
   manage: (action: ManageAction) => void
   blocked: boolean
   details?: () => void
   canOpenDirectory: boolean
+  canRestart: boolean
 }) {
   const bundle = entry.bundle
   const waiting = entry.state === 'restartState'
-  const primary = bundle && !entry.runningVersion ? (bundle.enabled ? 'load' : 'enable') : 'open'
+  const restarting = canRestart && waiting && !!bundle?.enabled
+  const primary = restarting ? 'restartState' : bundle && !entry.runningVersion ? (bundle.enabled ? 'load' : 'enable') : 'open'
   const locked = blocked || waiting || !!bundle?.readOnlyReason
   const managed = !!workbenchArchiveSource(bundle?.source)
   return <div className={styles.cardActions}>
@@ -135,12 +137,12 @@ function ManagementActions({ entry, t, open, manage, blocked, details, canOpenDi
       if (id === 'details') details?.()
       else if (id === 'update' || id === 'enable' || id === 'disable' || id === 'remove' || id === 'directory') manage(id)
     }} />}
-    <Button className={styles.openButton} variant="primary" disabled={primary === 'open' ? blocked : locked}
-      onClick={() => { if (primary === 'open') open(); else manage('enable') }}>{t(primary)}</Button>
+    <Button className={styles.openButton} variant="primary" disabled={primary === 'open' || restarting ? blocked : locked}
+      onClick={() => { if (primary === 'open' || restarting) open(); else manage('enable') }}>{t(primary)}</Button>
   </div>
 }
 
-function Card({ entry, builtIn, open, showDetails, t, manage, blocked, canOpenDirectory }: Locale & {
+function Card({ entry, builtIn, open, showDetails, t, manage, blocked, canOpenDirectory, canRestart }: Locale & {
   entry: WorkbenchItem
   manage: (action: ManageAction) => void
   blocked: boolean
@@ -148,6 +150,7 @@ function Card({ entry, builtIn, open, showDetails, t, manage, blocked, canOpenDi
   open: () => void
   showDetails: (previewIndex: number) => void
   canOpenDirectory: boolean
+  canRestart: boolean
 }) {
   const metadata = `${t('versionPrefix')}${entry.version} · ${t(builtIn ? 'builtIn' : workbenchArchiveSource(entry.bundle?.source) ? 'platform' : 'local')}${entry.author ? ` · ${entry.author}` : ''}`
   return <article className={styles.card} data-workbench-state={entry.state}>
@@ -158,7 +161,7 @@ function Card({ entry, builtIn, open, showDetails, t, manage, blocked, canOpenDi
         <h3 className={styles.name} title={entry.name}>{entry.name}</h3>
       </div>
       <ManagementActions entry={entry} t={t} open={open} manage={manage} blocked={blocked}
-        canOpenDirectory={canOpenDirectory} details={() => { showDetails(0) }} />
+        canOpenDirectory={canOpenDirectory} canRestart={canRestart} details={() => { showDetails(0) }} />
     </header>
     <p className={styles.description}>{entry.description}</p>
     <CardPreviews name={entry.name} previews={entry.previewUrls} showPreview={showDetails} t={t} />
@@ -170,7 +173,7 @@ function Card({ entry, builtIn, open, showDetails, t, manage, blocked, canOpenDi
 }
 
 type DetailActions =
-  | { kind: 'local'; entry: WorkbenchItem; open: () => void; manage: (action: ManageAction) => void; blocked: boolean; canOpenDirectory: boolean }
+  | { kind: 'local'; entry: WorkbenchItem; open: () => void; manage: (action: ManageAction) => void; blocked: boolean; canOpenDirectory: boolean; canRestart: boolean }
   | ({ kind: 'platform' } & PlatformActionProps)
 
 function Details({ entry, source, actions, initialPreview, onClose, t }: Locale & {
@@ -239,7 +242,7 @@ function Details({ entry, source, actions, initialPreview, onClose, t }: Locale 
               {actions.kind === 'platform'
                 ? <PlatformActions t={t} item={actions.item} activate={actions.activate} openInstalled={actions.openInstalled} />
                 : <ManagementActions t={t} entry={actions.entry} open={actions.open} manage={actions.manage}
-                  blocked={actions.blocked} canOpenDirectory={actions.canOpenDirectory} />}
+                  blocked={actions.blocked} canOpenDirectory={actions.canOpenDirectory} canRestart={actions.canRestart} />}
             </div>
           </section>
         </div>
@@ -256,6 +259,10 @@ type PlatformItem = {
   operation: PublishedWorkbenchAction
   installedVersion?: string
   busy: boolean
+  checking: boolean
+  canOpenInstalled: boolean
+  restartAvailable: boolean
+  needsRefresh: boolean
   blocked: boolean
 }
 
@@ -266,12 +273,12 @@ type PlatformActionProps = {
 }
 
 function PlatformActions({ item, activate, openInstalled, t }: Locale & PlatformActionProps) {
-  const { release, operation, busy, blocked } = item
+  const { release, operation, busy, checking, blocked } = item
   return <div className={styles.cardActions}>
     {operation === 'updateAndOpen' && <ActionMenu className={styles.more} label={`${t('more')} · ${release.name}`}
-      items={[{ id: 'open-installed', label: t('openInstalled'), disabled: blocked }]} onSelect={openInstalled} />}
-    <Button className={styles.openButton} variant="primary" disabled={blocked || operation === 'restartState' || operation === 'platformConflict'}
-      onClick={activate}>{t(busy ? 'busy' : operation === 'platformConflict' ? 'versionConflict' : operation)}</Button>
+      items={[{ id: 'open-installed', label: t('openInstalled'), disabled: blocked || !item.canOpenInstalled }]} onSelect={openInstalled} />}
+    <Button className={styles.openButton} variant="primary" disabled={blocked || item.needsRefresh || (operation === 'restartState' && !item.restartAvailable) || operation === 'platformConflict'}
+      onClick={activate}>{t(checking ? 'checkingAccess' : busy ? 'busy' : operation === 'platformConflict' ? 'versionConflict' : operation)}</Button>
   </div>
 }
 
@@ -329,16 +336,29 @@ export function Manager({ t, useView, useWorkspaces, useSessions, action, resolv
     const bundle = view.bundles.find(item => item.name === release.packageName && item.installed)
     const installed = catalog.find(entry => entry.id === release.packageName)
     const operation = installed?.state === 'restartState' ? 'restartState' : publishedWorkbenchAction(release, platform.scope, bundle)
+    const checking = view.checkingPublished === release.packageName
+    const canOpenInstalled = installed?.state === 'ready' && !!bundle && installed.runningVersion === bundle.version
     return { release, details: publishedWorkbenchDetails(release, platform.scope, installed), operation,
       installedVersion: bundle?.version, busy: view.busy === release.packageName,
-      blocked: blocked || view.refreshing || view.platform.phase !== 'ready' }
+      restartAvailable: view.canRestart && !!bundle?.enabled, checking, canOpenInstalled, blocked: blocked || checking,
+      needsRefresh: (view.refreshing || view.platform.phase !== 'ready') && operation !== 'restartState' && !(operation === 'open' && canOpenInstalled) }
   }) : []
+  const activatePublished = (item: PlatformItem) => {
+    if (item.operation === 'restartState' && item.restartAvailable && item.installedVersion) {
+      action.offerRestart(item.release.packageName, item.installedVersion)
+    } else void action.usePublished(item.release)
+  }
   const platformDetail = detailSelection?.source === 'platform'
     ? platformItems.find(item => item.release.workbenchId === detailSelection.id) : undefined
   const detail = detailSelection?.source === 'local' ? catalog.find(entry => entry.id === detailSelection.id) : undefined
   const entries = catalog.filter(entry => [entry.name, entry.description, entry.author ?? '', ...(entry.tags ?? []), t(categoryOf(entry.category))]
     .some(value => value.toLocaleLowerCase().includes(needle)))
 
+  const openLocal = (entry: WorkbenchItem) => {
+    if (view.canRestart && entry.state === 'restartState' && entry.bundle?.enabled && entry.bundle.version) {
+      action.offerRestart(entry.id, entry.bundle.version)
+    } else action.open(entry.id)
+  }
   const manage = (entry: WorkbenchItem, operation: ManageAction) => {
     if (operation === 'update') { updateTarget.current = entry.id; fileInput.current?.click() }
     else if (operation === 'remove') { setDeleteData(false); setRemoveTarget(entry) }
@@ -376,24 +396,27 @@ export function Manager({ t, useView, useWorkspaces, useSessions, action, resolv
       </nav>}
       {view.inventoryFailed && <div className={styles.notice} role="alert"><span>{t('inventoryFailed')}</span>
         <Button variant="ghost" disabled={view.refreshing} onClick={() => { void action.refresh() }}>{t('refresh')}</Button></div>}
+      {source === 'platform' && view.platform.phase === 'failed' && <div className={styles.notice} role="alert">
+        <span>{t('platformCatalogFailed')}</span>
+        <Button variant="ghost" onClick={() => { void action.refreshPlatform() }}>{t('retry')}</Button>
+      </div>}
       {source === 'platform' ? (platformItems.length > 0 ? <div className={catalogStyles.grid}>
         {platformItems.map(item => <PlatformCard key={item.release.workbenchId} item={item} t={t}
-          activate={() => { void action.usePublished(item.release) }}
-          openInstalled={() => { action.open(item.release.packageName) }}
+          activate={() => { activatePublished(item) }}
+          openInstalled={() => { void action.usePublished(item.release, true) }}
           showDetails={(previewIndex) => { setDetailSelection({ source: 'platform', id: item.release.workbenchId, previewIndex }) }} />)}
       </div> : <div className={styles.platformEmpty}>
         <span className={styles.platformMark}><WorkbenchIcon size={30} /></span>
-        <p role={view.platform.phase === 'failed' ? 'alert' : 'status'}>{t(
-          view.platform.phase === 'loading' ? 'platformLoading' : view.platform.phase === 'failed' ? 'platformCatalogFailed'
-            : view.platform.phase === 'login' ? 'platformLogin' : query.trim() || category !== 'all' ? 'empty' : 'platformEmpty',
-        )}</p>
-        {view.platform.phase === 'failed' && <Button variant="ghost" onClick={() => { void action.refreshPlatform() }}>{t('retry')}</Button>}
+        {view.platform.phase !== 'failed' && <p role="status">{t(
+          !platform && view.platform.phase === 'loading' ? 'platformLoading' : view.platform.phase === 'login' ? 'platformLogin'
+            : query.trim() || category !== 'all' ? 'empty' : 'platformEmpty',
+        )}</p>}
       </div>) : entries.length > 0 ? <div className={catalogStyles.grid}>
         {entries.map(entry => (
           <Card key={entry.id} entry={entry} builtIn={entry.id === 'builtin:project-checklist'} t={t} blocked={blocked}
-            canOpenDirectory={view.canOpenDirectory}
+            canOpenDirectory={view.canOpenDirectory} canRestart={view.canRestart}
             manage={(operation) => { manage(entry, operation) }}
-            showDetails={(previewIndex) => { setDetailSelection({ source: 'local', id: entry.id, previewIndex }) }} open={() => { action.open(entry.id) }} />
+            showDetails={(previewIndex) => { setDetailSelection({ source: 'local', id: entry.id, previewIndex }) }} open={() => { openLocal(entry) }} />
         ))}
       </div> : <div className={styles.empty}>
         <WorkbenchIcon size={27} />
@@ -405,13 +428,13 @@ export function Manager({ t, useView, useWorkspaces, useSessions, action, resolv
     {detail && detailSelection && <Details key={detail.id} entry={detail}
       source={workbenchArchiveSource(detail.bundle?.source) ? 'platform' : 'local'}
       initialPreview={detailSelection.previewIndex} t={t} onClose={() => { setDetailSelection(undefined) }}
-      actions={{ kind: 'local', entry: detail, blocked, canOpenDirectory: view.canOpenDirectory, manage: (operation) => { manage(detail, operation) },
-        open: () => { setDetailSelection(undefined); action.open(detail.id) } }} />}
+      actions={{ kind: 'local', entry: detail, blocked, canOpenDirectory: view.canOpenDirectory, canRestart: view.canRestart, manage: (operation) => { manage(detail, operation) },
+        open: () => { setDetailSelection(undefined); openLocal(detail) } }} />}
     {platformDetail && detailSelection && <Details key={platformDetail.release.versionId} entry={platformDetail.details} source="platform"
       initialPreview={detailSelection.previewIndex} t={t} onClose={() => { setDetailSelection(undefined) }}
       actions={{ kind: 'platform', item: platformDetail,
-        activate: () => { setDetailSelection(undefined); void action.usePublished(platformDetail.release) },
-        openInstalled: () => { setDetailSelection(undefined); action.open(platformDetail.release.packageName) } }} />}
+        activate: () => { setDetailSelection(undefined); activatePublished(platformDetail) },
+        openInstalled: () => { setDetailSelection(undefined); void action.usePublished(platformDetail.release, true) } }} />}
     <Modal open={developerOpen} onClose={() => { setDeveloperOpen(false) }} title={t('develop')} closeLabel={t('close')}
       className={styles.developerDialog} description={t('developHelp')}>
       <p className={styles.developerHint}>{t('developChoice')}</p>
@@ -429,6 +452,13 @@ export function Manager({ t, useView, useWorkspaces, useSessions, action, resolv
       resourceName={`${catalog.find(entry => entry.id === view.pendingUpdate?.name)?.name ?? view.pendingUpdate?.name ?? ''} · ${view.pendingUpdate?.from ?? ''} → ${view.pendingUpdate?.to ?? ''}`}
       description={t('updateHelp')} cancelLabel={t('cancel')} confirmLabel={t('confirmUpdate')} pending={!!view.busy}
       onCancel={action.cancelUpdate} onConfirm={() => { void action.confirmUpdate() }} />
+    <Modal open={view.canRestart && !!view.updatedForRestart} title={t('restartTitle')} closeLabel={t('close')}
+      description={t('restartHelp', { name: catalog.find(entry => entry.id === view.updatedForRestart?.name)?.name ?? view.updatedForRestart?.name ?? '',
+        version: view.updatedForRestart?.version ?? '' })} onClose={() => { if (!view.restarting) action.dismissRestart() }}
+      footer={<>
+        <Button data-modal-autofocus disabled={view.restarting} onClick={action.dismissRestart}>{t('restartLater')}</Button>
+        <Button variant="primary" disabled={view.restarting || !!view.busy} onClick={() => { void action.restartAndOpen() }}>{t('restartNow')}</Button>
+      </>} />
     <Modal open={view.pendingBuilds.length > 0} title={t('buildApprovalTitle')} closeLabel={t('close')}
       description={t('buildApprovalHelp')} onClose={action.cancelBuilds}
       footer={<>
