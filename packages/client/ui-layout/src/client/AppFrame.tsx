@@ -162,9 +162,10 @@ export function AppFrame({
 
   const narrow = viewport < SIDEBAR_AUTO_COLLAPSE
   const home = usePanelInfo(info => !layoutInfo.navigationRail || info.activePanelId === null)
-  const expanded = narrow ? layoutInfo.narrowExpanded : layoutInfo.sidebar > 0
+  const overlay = narrow || !home
+  const expanded = overlay ? layoutInfo.narrowExpanded : layoutInfo.sidebar > 0
   const rail = layoutInfo.navigationRail
-  const navigationPane = !rail ? undefined : !home || !expanded ? 'closed' : narrow ? 'overlay' : 'docked'
+  const navigationPane = !rail ? undefined : !expanded ? 'closed' : overlay ? 'overlay' : 'docked'
   const sidebarCollapsed = rail ? navigationPane !== 'docked' : !expanded
   const sidebarPreference = sidebarCollapsed
     ? 0
@@ -272,7 +273,6 @@ export function AppFrame({
       style={{
         ...(document.documentElement.hasAttribute('data-windows-titlebar')
           ? { '--dsh-windows-sidebar-width': `${cols.sidebar}px` } : {}),
-        ...(rail ? { '--dsh-navigation-dock-width': `${layoutInfo.sidebar || SIDEBAR_DEFAULT}px` } : {}),
         gridTemplateColumns:
           `${cols.sidebar}px minmax(${cols.rightbar === 0 ? 0 : CENTER_MIN}px, 1fr) minmax(0px, ${rightbarMax}px)`,
       }}

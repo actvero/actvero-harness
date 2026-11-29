@@ -5,6 +5,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
+import { UsageSetup, type UsageSetupInjected } from './UsageSetup.tsx'
+import { applyUsageChoice, type UsageChoice } from './usage-choice.ts'
 import { HeroHeading, WorkingLabel } from './ConversationCopy.tsx'
 import type { AccountSnapshot } from '../protocol.ts'
 import { AccountMenu, AccountSection, BrandMark, BrandName, type Operations } from './Account.tsx'
@@ -62,6 +64,21 @@ export function apply(ctx: Context): void {
       },
     },
   }
+  ctx.inject(['configForms'], (child) => {
+    const setup = child.configForms.get<{ usageSetupComplete: boolean }>('actvero-account')
+    const chat = child.configForms.get('ui-chat')
+    const developer = child.configForms.get('ui-settings')
+    child.slots.inject('shell.overlay', () => child.slots.register({
+      name: 'shell.overlay', id: 'actvero.usage-setup', locale: 'actvero.account',
+      inject: (): UsageSetupInjected => ({
+        hooks: { setup },
+        finish: async (choice: UsageChoice) => {
+          await applyUsageChoice(choice, chat, developer, enabled => child.configForms.developerTools.setEnabled(enabled))
+          if (!await setup.set('usageSetupComplete', true)) throw new Error('Could not save first-run completion')
+        },
+      }),
+    }, UsageSetup))
+  })
   ctx.effect(() => ctx.slots.registerFactory({
     name: 'actvero.brand.mark', scope: 'root', inject: () => ({ hooks: operations.hooks }),
   }, BrandMark))

@@ -347,6 +347,19 @@
 :global(html:not([data-platform='darwin']):not([data-windows-titlebar])) .frame[data-navigation-rail][data-sidebar-collapsed] .centerCol {
   margin-block-start: 40px;
 }
+/* The Windows grid already starts below the caption. Clip and stroke its
+   content once so the square parent cannot show through the inner arc. */
+:global(html[data-windows-titlebar]) .frame[data-navigation-rail] .centerCol {
+  border-start-start-radius: var(--dsw-radius-md);
+  border-block-start: .5px solid var(--dsw-alias-border-l2-darkmode-thin);
+  border-inline-start: .5px solid var(--dsw-alias-border-l2-darkmode-thin);
+  box-shadow: none;
+}
+:global(html[data-windows-titlebar]) .frame[data-navigation-rail] .moduleSurface,
+:global(html[data-windows-titlebar]) .frame[data-navigation-home][data-sidebar-collapsed] :global([data-shell-panel-body]) {
+  border: 0;
+  border-radius: 0;
+}
 :global([data-platform='darwin']) .frame[data-navigation-rail] .leadingSeat { top: 9px; }
 :global([data-platform='darwin']) .frame[data-navigation-rail]:not([data-sidebar-collapsed]) .leadingSeat {
   grid-column: 1 / 2;

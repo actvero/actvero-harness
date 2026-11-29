@@ -183,8 +183,8 @@ export function apply(ctx: ClientContext): void {
     const sidebarExpanded: HostObservable<boolean> = {
       getSnapshot: () => {
         const { layoutInfo: info, panelInfo } = instance.getSnapshot()
-        if (info.navigationRail && panelInfo.activePanelId !== null) return false
-        return info.viewportWidth < SIDEBAR_AUTO_COLLAPSE ? info.narrowExpanded : info.sidebar > 0
+        const overlay = info.viewportWidth < SIDEBAR_AUTO_COLLAPSE || (info.navigationRail && panelInfo.activePanelId !== null)
+        return overlay ? info.narrowExpanded : info.sidebar > 0
       },
       subscribe: listener => instance.subscribe(listener),
     }
@@ -217,8 +217,8 @@ export function apply(ctx: ClientContext): void {
       regions: ['page', 'editable'], modals: [],
       resolve: () => {
         const { layoutInfo, panelInfo } = instance.getSnapshot()
-        return layoutInfo.navigationRail && panelInfo.activePanelId !== null
-          ? { status: 'pass' } : { status: 'handled', run: () => { layout.toggleSidebar() } }
+        if (layoutInfo.navigationRail && panelInfo.activePanelId !== null && !document.documentElement.hasAttribute('data-windows-titlebar')) return { status: 'pass' }
+        return { status: 'handled', run: () => { layout.toggleSidebar() } }
       },
     })
     const disposePanels = ctx.slots.subscribe('main', retainMainPanels)

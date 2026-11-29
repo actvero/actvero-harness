@@ -74,7 +74,7 @@ export function NavigationRail({ pane, usePanels, usePanelInfo, useShortcuts, se
   const controls = <div ref={toolbar} data-navigation-toolbar>
     <WindowNavigationControls renderHistorySlot={renderSlot} toggleSidebar={toggle} startSession={startSession}
       trackEntryClick={trackEntryClick} t={t} useShortcuts={useShortcuts} controls="sidebar-conversations" expanded={pane !== 'closed'}
-      showToggle={panel === null}
+      showToggle={panel === null || document.documentElement.hasAttribute('data-windows-titlebar')}
       showNewSession={Boolean(windowControlsHost) && panel === null && !visible} />
   </div>
   return <div className={css.shell} data-navigation-shell={pane}>

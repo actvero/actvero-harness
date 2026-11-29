@@ -91,6 +91,11 @@
 }
 .chrome [data-navigation-toolbar] { flex: auto; }
 
-:global([data-windows-titlebar]:not([data-fullscreen])) .shell[data-navigation-shell='docked'] .chrome {
-  width: var(--dsh-navigation-dock-width);
+/* 12px leading inset, three 32px actions, 4px + 2px gaps, 6px before the native menu. */
+:global(html[data-windows-titlebar]:has([data-navigation-rail] [data-window-history])) {
+  --dsh-windows-menu-start: 120px;
+}
+:global([data-windows-titlebar]) .chrome [data-navigation-toolbar] {
+  flex: none;
+  -webkit-app-region: no-drag;
 }

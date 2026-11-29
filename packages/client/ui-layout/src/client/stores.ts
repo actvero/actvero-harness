@@ -111,10 +111,12 @@ export function createLayoutStore(): EngineStoreHandle<LayoutState, LayoutAction
       // Narrow toggles flip only the override: the width preference survives
       // untouched, so re-widening restores the pre-squeeze layout.
       toggleSidebar: (d) => {
-        if (d.layoutInfo.navigationRail && d.panelInfo.activePanelId !== null) return
         d.layoutInfo.rightbarInstant = false
-        if (d.layoutInfo.viewportWidth < SIDEBAR_AUTO_COLLAPSE) d.layoutInfo.narrowExpanded = !d.layoutInfo.narrowExpanded
-        else d.layoutInfo.sidebar = d.layoutInfo.sidebar === 0 ? SIDEBAR_DEFAULT : 0
+        const module = d.layoutInfo.navigationRail && d.panelInfo.activePanelId !== null
+        if (module && !document.documentElement.hasAttribute('data-windows-titlebar')) return
+        if (d.layoutInfo.viewportWidth < SIDEBAR_AUTO_COLLAPSE || module) {
+          d.layoutInfo.narrowExpanded = !d.layoutInfo.narrowExpanded
+        } else d.layoutInfo.sidebar = d.layoutInfo.sidebar === 0 ? SIDEBAR_DEFAULT : 0
       },
       // Crossing the breakpoint in either direction drops the override: the
       // narrow default is auto-collapsed, the wide state is the preference.

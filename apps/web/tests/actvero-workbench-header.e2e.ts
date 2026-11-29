@@ -118,7 +118,9 @@ it.each(['browser', 'darwin', 'windows'])('%s gives a custom header the whole bu
     const forward = toolbar.getByRole('button', { name: 'Forward', exact: true })
     const edges = () => page.evaluate(() => {
       const rail = document.querySelector('[data-navigation-column]')!
-      const center = document.querySelector('[data-module-surface]') ?? document.querySelector('[data-rightbar-col]')!.previousElementSibling!
+      const moduleSurface = document.querySelector('[data-module-surface]')
+      const center = (document.documentElement.hasAttribute('data-windows-titlebar') ? null : moduleSurface)
+        ?? document.querySelector('[data-rightbar-col]')!.previousElementSibling!
       return [getComputedStyle(rail, '::after').bottom, getComputedStyle(center).borderTopLeftRadius,
         getComputedStyle(center).borderBottomLeftRadius]
     })
@@ -199,13 +201,23 @@ it.each(['browser', 'darwin', 'windows'])('%s gives a custom header the whole bu
       expect(await positions()).toEqual(fixed)
       expect(await edges()).toEqual(['0px', '12px', '0px'])
       const surface = page.locator('[data-module-surface]')
-      expect((await surface.boundingBox())!.y).toBe((await divider.boundingBox())!.y)
-      expect(await toolbarButton.count()).toBe(0)
+      expect(Math.abs((await surface.boundingBox())!.y - (await divider.boundingBox())!.y)).toBeLessThanOrEqual(1)
+      if (platform === 'windows') {
+        await toolbarButton.click()
+        await conversations.waitFor()
+        expect(await toolbarButton.getAttribute('aria-expanded')).toBe('true')
+        expect(await rail.getByRole('button', { name, exact: true }).getAttribute('aria-current')).toBe('page')
+        await toolbarButton.press('Enter')
+        await conversations.waitFor({ state: 'hidden' })
+      } else expect(await toolbarButton.count()).toBe(0)
       expect(await page.locator('[data-navigation-column]').evaluate(el => el.getBoundingClientRect().width)).toBeCloseTo(52, 0)
       expect(await back.isDisabled()).toBe(true)
       expect(await forward.isDisabled()).toBe(true)
     }
-    expect((await back.boundingBox())!.x).toBeLessThan(wideBack)
+    if (platform === 'windows') {
+      expect((await back.boundingBox())!.x).toBe(wideBack)
+      expect(await back.evaluate(el => getComputedStyle(el.closest('[data-navigation-toolbar]')!).getPropertyValue('app-region'))).toBe('no-drag')
+    } else expect((await back.boundingBox())!.x).toBeLessThan(wideBack)
     const taskFilters = page.getByRole('group', { name: 'Task status' })
     const filter = taskFilters.getByRole('button').nth(1)
     await filter.click()
@@ -381,7 +393,8 @@ it.each(['browser', 'darwin', 'windows'])('%s gives a custom header the whole bu
       await checkHeaderGeometry(true)
       expect(await page.evaluate(element => element?.isConnected, input)).toBe(true)
     }
-    const framedContent = platform === 'darwin' ? page.locator('[data-shell-panel-body]') : page.locator('[data-module-surface]')
+    const framedContent = platform === 'darwin' ? page.locator('[data-shell-panel-body]')
+      : platform === 'windows' ? page.locator('[data-module-surface]').locator('..') : page.locator('[data-module-surface]')
     expect({ contentCorner: await framedContent.evaluate(element => getComputedStyle(element).borderTopLeftRadius),
       separateWindowRows: await page.locator('[data-workbench-window-chrome]').count(),
       headerAtTop: await row.evaluate(element =>
@@ -502,7 +515,7 @@ it.each(['browser', 'darwin', 'windows'])('%s gives a custom header the whole bu
   }
 })
 
-it.each(['browser', 'darwin'])('%s returns to earlier conversations on Home after visiting another module', async (platform) => {
+it.each(['browser', 'darwin', 'windows'])('%s returns to earlier conversations on Home after visiting another module', async (platform) => {
   const root = await mkdtemp(join(tmpdir(), 'home-history-'))
   let scaffold: Awaited<ReturnType<typeof launchWebScaffold>> | undefined
   let browser: Browser | undefined
@@ -543,7 +556,8 @@ it.each(['browser', 'darwin'])('%s returns to earlier conversations on Home afte
         railRule: getComputedStyle(document.querySelector('[data-navigation-column]')!, '::after').width,
       }
     })).toEqual({
-      meetsHeader: true, headerRule: '0px', corner: '12px', bottomCorner: '0px', top: 'solid', left: 'solid', railRule: '0px',
+      meetsHeader: true, headerRule: '0px', bottomCorner: '0px', railRule: '0px',
+      ...(platform === 'windows' ? { corner: '0px', top: 'none', left: 'none' } : { corner: '12px', top: 'solid', left: 'solid' }),
     })
     await toggle.click()
     const menu = page.getByRole('button', { name: 'More actions', exact: true })
