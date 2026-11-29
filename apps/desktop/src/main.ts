@@ -91,7 +91,6 @@ const rendererConsole = new RendererConsoleTail()
 const buildProduct: BuildProduct | undefined = process.env.ACTVERO_DESKTOP === '0'
   || !(app.isPackaged || process.env.ACTVERO_DESKTOP === '1')
   ? undefined : JSON.parse(process.env.ACTVERO_BUILD_PRODUCT ?? 'null') ?? undefined
-const actveroEnabled = process.env.ACTVERO_DESKTOP === '1' || buildProduct !== undefined
 if (buildProduct) configureProductIdentity(app, buildProduct)
 app.setAppLogsPath()
 
@@ -243,7 +242,7 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     // needs a transparent window background to show through the page.
     ...(process.platform === 'darwin' ? {
       titleBarStyle: 'hiddenInset' as const,
-      trafficLightPosition: { x: 16, y: primary && actveroEnabled ? 13 : 18 },
+      trafficLightPosition: { x: 16, y: 18 },
       vibrancy: 'sidebar' as const,
       // 'active' keeps the vibrancy material stable when the window blurs;
       // 'followWindow' washes the sidebar out behind an unfocused window.
@@ -369,6 +368,7 @@ async function main(): Promise<void> {
   let welcomeWindow: BrowserWindow | undefined
   let enteredWorkspace = false
   let workspaceTransition = 0
+  const actveroEnabled = process.env.ACTVERO_DESKTOP === '1' || buildProduct !== undefined
   // eslint-disable-next-line prefer-const -- Window callbacks may run before account initialization finishes.
   let actveroAccount: AccountController | undefined
   let actveroCapabilities: Capabilities | undefined

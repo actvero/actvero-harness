@@ -1,6 +1,6 @@
 /* The frame owns track width. The preview is positioned against the same rail in every module. */
 .shell {
-  --rail-width: var(--dsh-navigation-rail-width, 52px);
+  --rail-width: 52px;
   --chrome-height: 40px;
   position: relative;
   display: grid;
