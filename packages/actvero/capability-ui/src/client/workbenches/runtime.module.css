@@ -2,8 +2,8 @@
 .pageHeader { box-sizing: border-box; display: flex; align-items: center; gap: 12px; flex: none; min-height: 50px; padding: 0 20px; border-bottom: 0.5px solid var(--dsw-alias-border-l3); }
 /* The shell publishes the occupied inline band in windowed and fullscreen modes. */
 :global([data-platform='darwin']) :global([data-sidebar-collapsed]) .pageHeader { padding-inline-start: var(--dsh-frame-leading-clearance, 20px); }
-/* Center the 30px controls in the first 50px, even when the business header wraps. */
-.navigation { display: flex; align-items: center; align-self: flex-start; gap: 12px; flex: none; min-height: 30px; margin-block-start: 10px; }
+/* Keep navigation centered in the title row even when the business header wraps. */
+.navigation { display: flex; align-items: center; align-self: flex-start; gap: 12px; flex: none; min-height: 30px; margin-block-start: calc((var(--dsh-navigation-toolbar-height, 50px) - 30px) / 2); }
 .businessBody { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
 :global([data-platform='darwin']) :global([data-module-surface]) .pageHeader { height: var(--dsh-navigation-toolbar-height); min-height: 0; border-bottom: 0; }
 :global([data-platform='darwin']) :global([data-module-surface]) .headerExtension { max-height: 100%; overflow: auto; }

@@ -128,10 +128,12 @@ it.each(['browser', 'darwin', 'windows'])('%s gives a custom header the whole bu
     expect(await forward.isDisabled()).toBe(true)
     expect(await edges()).toEqual(['8px', '12px', '0px'])
     const wideBack = (await back.boundingBox())!.x
+    const railWidth = platform === 'browser' ? 52 : 40
     const chrome = await geometry()
+    expect(chrome[2]).toBe(40)
+    expect((await divider.boundingBox())!.width).toBe(railWidth)
     if (platform === 'darwin') expect(chrome[0]).toBe(88)
     if (platform === 'darwin') {
-      expect(chrome[2]).toBe(50)
       const newSession = conversations.getByRole('button', { name: 'New session', exact: true })
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme })
@@ -210,7 +212,8 @@ it.each(['browser', 'darwin', 'windows'])('%s gives a custom header the whole bu
         await toolbarButton.press('Enter')
         await conversations.waitFor({ state: 'hidden' })
       } else expect(await toolbarButton.count()).toBe(0)
-      expect(await page.locator('[data-navigation-column]').evaluate(el => el.getBoundingClientRect().width)).toBeCloseTo(52, 0)
+      expect((await divider.boundingBox())!.width).toBe(railWidth)
+      expect((await surface.locator('..').boundingBox())!.x).toBe(railWidth)
       expect(await back.isDisabled()).toBe(true)
       expect(await forward.isDisabled()).toBe(true)
     }
@@ -243,7 +246,7 @@ it.each(['browser', 'darwin', 'windows'])('%s gives a custom header the whole bu
     await home.hover()
     await conversations.waitFor()
     const preview = (await conversations.boundingBox())!
-    expect(preview.x).toBe(56)
+    expect(preview.x).toBe(railWidth + 4)
     expect(preview.width).toBe(264)
     expect(preview.y + preview.height).toBe(892)
     const homeRow = (await home.boundingBox())!
@@ -353,8 +356,9 @@ it.each(['browser', 'darwin', 'windows'])('%s gives a custom header the whole bu
         expect((await body.boundingBox())!.y).toBe(chrome[2])
       }
       expect(geometry.top).toBe(0)
-      expect(geometry.height).toBeGreaterThanOrEqual(50)
-      expect(geometry.inset).toBe(platform === 'darwin' && collapsed ? fullscreen ? 36 : 112 : 20)
+      if (platform === 'darwin') expect(geometry.height).toBe(40)
+      else expect(geometry.height).toBeGreaterThanOrEqual(50)
+      expect(geometry.inset).toBe(platform === 'darwin' && collapsed ? fullscreen ? 48 : 124 : 20)
       expect(geometry.controlsShareRow).toBe(true)
       expect(geometry.headerClearsControls).toBe(true)
       expect(await header.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
@@ -540,8 +544,8 @@ it.each(['browser', 'darwin', 'windows'])('%s returns to earlier conversations o
     const body = page.locator(`[data-sidebar-collapsed] [data-conversation-session="${second}"][data-content-phase="active"]`)
     await body.waitFor()
     if (platform === 'darwin') {
-      expect((await body.boundingBox())!.y).toBe(50)
-      expect((await page.locator('[data-navigation-column]').boundingBox())!.y).toBe(50)
+      expect((await body.boundingBox())!.y).toBe(40)
+      expect((await page.locator('[data-navigation-column]').boundingBox())!.y).toBe(40)
     }
     expect(await body.evaluate((el) => {
       const header = el.parentElement!.querySelector('header')!
