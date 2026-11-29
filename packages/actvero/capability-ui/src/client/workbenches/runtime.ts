@@ -2,7 +2,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
-import type {} from '@actvero/dsh-client-account/protocol'
+import type { WorkbenchArchiveSource } from '@actvero/dsh-client-account/protocol'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ActveroWorkbench, WorkbenchClientContext } from '../../contracts.ts'
 import type { WorkbenchConversationOptions, WorkbenchDocument, WorkbenchId, WorkbenchInstanceId } from '../../types.ts'
@@ -166,7 +166,7 @@ export class WorkbenchClientRuntime {
     showConversation: (id: SessionId) => Promise<void>,
     display: WorkbenchClientContext['display'], displayState: WorkbenchClientContext['displayState'],
     reference: WorkbenchClientContext['reference'], isCurrent: () => boolean = () => true,
-    descriptor?: Pick<ActveroWorkbench, 'id' | 'version'> & { scope?: string }): WorkbenchClientContext {
+    descriptor?: Pick<ActveroWorkbench, 'id' | 'version'> & { source?: WorkbenchArchiveSource }): WorkbenchClientContext {
     return {
       instanceId, sessionId, display, displayState, reference, location: null,
       selection: async (selection) => {
@@ -210,8 +210,13 @@ export class WorkbenchClientRuntime {
         const bridge = window.actveroAccount
         if (!descriptor || !bridge?.workbenchConfig) throw new Error('workbench_config_unavailable')
         return bridge.workbenchConfig({ packageName: descriptor.id, version: descriptor.version,
-          ...(descriptor.scope ? { scope: descriptor.scope } : {}),
+          ...(descriptor.source ? { scope: descriptor.source.scope } : {}),
         })
+      },
+      backend: async ({ path, method, body }) => {
+        const bridge = window.actveroAccount
+        if (!descriptor?.source || !bridge?.workbenchBackend) throw new Error('workbench_backend_unavailable')
+        return bridge.workbenchBackend({ ...descriptor.source, path, method, body })
       },
       conversation: async (options) => {
         if (!instanceId) throw new Error('Workbench has no conversation provider')

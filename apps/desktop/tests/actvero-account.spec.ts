@@ -657,6 +657,10 @@ describe('desktop resource authorization recovery', () => {
           { ...metadata, icon_data_url: 'https://platform.example.test/avatar.webp' },
         ] }
       }
+      if (path === '/desktop/workbenches/backend') {
+        expect(body).toEqual({ ...pin, method: 'GET', path: '/api/me' })
+        return { status: 200, data: { name: 'Member' } }
+      }
       if (path === '/desktop/workbenches/check-updates') return { status: 'current', adopted_usable: true }
       return reply(path, body)
     }
@@ -667,6 +671,9 @@ describe('desktop resource authorization recovery', () => {
     expect(invalidIcon?.iconUrl).toBeUndefined()
     expect(invalidIcon?.previewUrls).toBeUndefined()
     const source = { ...release!, scope }
+    await expect(controller.workbenchBackend({ ...source, path: '/api/me' })).resolves.toEqual({ status: 200, data: { name: 'Member' } })
+    await expect(controller.workbenchBackend({ ...source, scope: 'another', path: '/api/me' })).rejects.toThrow('account_changed')
+    await expect(controller.workbenchBackend({ ...source, path: '//other.example.com' })).rejects.toThrow('invalid_workbench_backend_request')
     await expect(controller.workbenchCheck(source)).resolves.toEqual({ status: 'current', adoptedUsable: true })
     await expect(controller.workbenchCheck({ ...source, scope: '0'.repeat(32) })).resolves.toEqual({ status: 'unavailable', adoptedUsable: false })
     expect(download).not.toHaveBeenCalled()

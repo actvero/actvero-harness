@@ -477,6 +477,8 @@ For organization parameters such as service URLs, declare `dsh.actveroWorkbenchC
 
 For example, declare `{"key":"CERTIFICATE_API_URL","label":"Certificate service URL","kind":"url","required":true}`. After uploading a package, the administrator enters values under Runtime configuration in the workbench details. Keep keys stable to reuse organization values across updates. Client components call `await workbench.config()` to read fields allowed for the running version. Organization value changes take effect without repackaging. Reads require desktop sign-in and release authorization. On failure, tell the user to sign in, retry or contact their administrator. Use the host credentials service for API keys and other credentials.
 
+A platform-installed workbench can call `await workbench.backend({ path: "/api/me" })` and read the returned `status` and `data`. Register the HTTPS backend under Organization management → Applications and bind this workbench. The backend verifies the short-lived member credential and uses the verified organization for data access. Pass a method and JSON body for mutations.
+
 <a id="direct-structured-models"></a>
 
 ## Extract fields directly from images

@@ -1,6 +1,7 @@
 import type {} from '@deepseek-ai/cordis'
 import type { ReactNode } from 'react'
 import type { HandleOf, LocaleNamespaceMap, PropsLocale, PropsRenderFactories, PropsRuntime, PropsStore, StoreDecl, StoreFactory } from '@deepseek-ai/dsh-client-ui-slots'
+import type { WorkbenchBackendRequest, WorkbenchBackendResponse } from '@actvero/dsh-client-account/protocol'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkbenchObjectId, WorkbenchReferenceInput, WorkbenchReferenceSnapshot } from './workbench-reference.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -69,6 +70,8 @@ export interface WorkbenchClientContext {
   displayState(): WorkbenchDisplayState
   /** Read the current organization's non-secret values for this running version. */
   config(): Promise<Readonly<Record<string, string>>>
+  /** Call the registered JSON backend using the current member and organization. */
+  backend(request: WorkbenchBackendRequest): Promise<WorkbenchBackendResponse>
   /** Commit a provider-defined operation at the last observed revision. */
   action(revision: number, action: string, args: string): Promise<WorkbenchDocument>
 }

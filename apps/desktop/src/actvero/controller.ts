@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { hostname } from 'node:os'
 import type { AccountSnapshot, Organization, PublishedWorkbenchCatalog, QuotaWindow, WorkbenchReleaseCheck } from '@actvero/dsh-client-account/protocol'
 import { AccountApi } from './api.ts'
-import type { WorkbenchConfigRequest } from './platform.generated.ts'
+import type { BackendRequest, BackendResponse, WorkbenchConfigRequest } from './platform.generated.ts'
 import { listenCallback, type BrowserLoginState, type CallbackResult, type Loopback } from './callback.ts'
 import {
   AccountError,
@@ -170,6 +170,29 @@ export class AccountController {
         throw new AccountError('invalid_response')
       return [key, value]
     }))
+  }
+  /** Forward a JSON request through the platform. The business token stays on the server.
+   * @param input Installed archive pin, organization scope, and relative request.
+   * @returns The original business response status and JSON payload.
+   */
+  async workbenchBackend(input: unknown): Promise<BackendResponse> {
+    const request = object(input)
+    const pin = releasePin(request)
+    const { path, body, method = 'GET' } = request
+    if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') || path.length > 2048
+      || /[\\#\u0000-\u0020]/u.test(path)
+      || (method !== 'GET' && method !== 'POST' && method !== 'PUT' && method !== 'PATCH' && method !== 'DELETE')
+      || (method === 'GET' && body != null))
+      throw new AccountError('invalid_workbench_backend_request')
+    const payload: BackendRequest = { ...pin, path, method, body }
+    if (Buffer.byteLength(JSON.stringify(payload)) > 1024 * 1024) throw new AccountError('invalid_workbench_backend_request')
+    return this.withWorkbenchAccess(async (api, token, scope) => {
+      if (request.scope !== scope) throw new AccountError('account_changed')
+      const result = object(await api.json('/desktop/workbenches/backend', payload, token))
+      if (typeof result.status !== 'number' || !Number.isInteger(result.status) || result.status < 100 || result.status > 599 || !('data' in result))
+        throw new AccountError('invalid_response')
+      return { status: result.status, data: result.data }
+    })
   }
   /** List the current member's authorized workbenches.
    * @returns Published releases scoped to the current organization.

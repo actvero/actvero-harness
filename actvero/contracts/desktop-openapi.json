@@ -1,6 +1,72 @@
 {
   "components": {
     "schemas": {
+      "BackendRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "method": {
+            "default": "GET",
+            "enum": [
+              "GET",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "version_id": {
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          },
+          "workbench_id": {
+            "format": "uuid",
+            "title": "Workbench Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workbench_id",
+          "version_id",
+          "sha256",
+          "path"
+        ],
+        "title": "BackendRequest",
+        "type": "object"
+      },
+      "BackendResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "data"
+        ],
+        "title": "BackendResponse",
+        "type": "object"
+      },
       "DesktopMe": {
         "properties": {
           "account_url": {
@@ -613,6 +679,7 @@
         "title": "DeviceView",
         "type": "object"
       },
+      "JsonValue": {},
       "LoginAttempt": {
         "properties": {
           "attempt_id": {

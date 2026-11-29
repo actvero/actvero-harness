@@ -26,7 +26,7 @@ export interface Connector {
   description: string
   icon: string | null
   examples: string[]
-  auth_mode: 'none' | 'organization' | 'personal' | 'oauth'
+  auth_mode: 'none' | 'organization' | 'personal' | 'oauth' | 'member_application'
   credential_fields: { key: string; label: string }[]
   connection: Connection
   counts: Record<string, number>

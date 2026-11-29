@@ -328,7 +328,7 @@ export async function registerWorkbenches(ctx: Context): Promise<void> {
     const providerId = sessionId
       ? ctx.sessions.list.getSnapshot().byId[sessionId]?.projectionValues?.actveroWorkbench?.id : view.instance?.id
     const descriptor = view.entries.find(entry => entry.id === (providerId ?? view.opened))
-    const scope = descriptor ? workbenchArchiveSource(installed(descriptor.id)?.source)?.scope : undefined
+    const source = descriptor ? workbenchArchiveSource(installed(descriptor.id)?.source) : undefined
     const providerEntry = view.entries.find(entry => entry.id === providerId)
     const isCurrent = () => generation === chatGeneration && ctx.fiber.uid !== null
       && (providerEntry !== undefined && view.entries.includes(providerEntry))
@@ -359,7 +359,7 @@ export async function registerWorkbenches(ctx: Context): Promise<void> {
           throw new RemoteError('workbench/reference', 'Workbench conversation is no longer displayed', { status: 'superseded' })
         }
       }, signal)
-    }, isCurrent, descriptor && scope ? { ...descriptor, scope } : descriptor),
+    }, isCurrent, descriptor && source ? { ...descriptor, source } : descriptor),
     async followConversation(objectId: WorkbenchObjectId, signal: AbortSignal) {
       signal.throwIfAborted()
       if (!instanceId || !isCurrent()) throw new Error('Workbench view changed')

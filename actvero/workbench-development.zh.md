@@ -477,6 +477,8 @@ AI 模板的「查看可用模型」展示最小接入方式。平台未登录�
 
 例如 `{"key":"CERTIFICATE_API_URL","label":"证照服务地址","kind":"url","required":true}`。管理员上传包后，在工作台详情的「运行配置」中填值。保持同一个 Key 可在升级时沿用组织的值。客户端组件调用 `await workbench.config()` 读取当前运行版本获准的字段，组织修改值后无需重新打包。读取需要桌面端登录和发布授权，失败时提示用户登录、重试或联系管理员。API Key 等凭据使用宿主的凭据服务。
 
+已从平台安装的工作台可以调用 `await workbench.backend({ path: "/api/me" })`，读取结果的 `status` 和 `data`。在 Actvero 后台的「组织管理 → 应用」登记 HTTPS 后端并关联此工作台，后端验证请求携带的短时成员凭据。修改数据时传入 `method` 和 JSON `body`。读取组织以验证结果为准。
+
 <a id="direct-structured-models"></a>
 
 ## 从图片直接提取字段

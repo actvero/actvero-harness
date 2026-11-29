@@ -92,11 +92,26 @@ export interface WorkbenchReleaseCheck {
   adoptedUsable: boolean
 }
 
+/** Request to the registered backend; paths are relative to the configured HTTPS origin. */
+export interface WorkbenchBackendRequest {
+  path: string
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  body?: unknown
+}
+
+/** JSON returned by the backend, with its original HTTP status. */
+export interface WorkbenchBackendResponse {
+  status: number
+  data: unknown
+}
+
 /** Fixed Main-owned actions, with no arbitrary endpoint or credential access. */
 export interface AccountBridge {
   snapshot(): Promise<AccountSnapshot | null>
   /** Read organization values for a registered package name and running version. */
   workbenchConfig?(input: { packageName: string; version: string; scope?: string }): Promise<Readonly<Record<string, string>>>
+  /** Call the backend bound to the installed platform release. */
+  workbenchBackend?(input: WorkbenchArchiveSource & WorkbenchBackendRequest): Promise<WorkbenchBackendResponse>
   /** List the current organization's published and authorized workbenches. */
   workbenchCatalog?(): Promise<PublishedWorkbenchCatalog>
   /** Check the adopted release against current organization authorization. */

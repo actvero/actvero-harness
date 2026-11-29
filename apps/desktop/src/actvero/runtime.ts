@@ -67,6 +67,10 @@ export function installAccount(options: Options): AccountController | undefined 
   }
   const handlers: [string, (value: unknown) => unknown][] = [
     [ACCOUNT_IPC.snapshot, () => controller?.snapshot() ?? null],
+    [ACCOUNT_IPC.workbenchBackend, (value) => {
+      if (!controller) throw new Error('workbench_backend_unavailable')
+      return controller.workbenchBackend(value)
+    }],
     [ACCOUNT_IPC.workbenchConfig, (value) => {
       if (!controller) throw new Error('workbench_config_unavailable')
       return controller.workbenchConfig(value)

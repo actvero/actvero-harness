@@ -1,6 +1,7 @@
 /** Fixed account IPC channels; Main verifies the owning top-level document. */
 export const ACCOUNT_IPC = {
   snapshot: 'actvero-account:snapshot',
+  workbenchBackend: 'actvero-account:workbench-backend',
   workbenchConfig: 'actvero-account:workbench-config',
   workbenchCatalog: 'actvero-account:workbench-catalog',
   workbenchCheck: 'actvero-account:workbench-check',

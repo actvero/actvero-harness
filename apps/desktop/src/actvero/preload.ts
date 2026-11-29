@@ -6,6 +6,7 @@ export function exposeAccountBridge(): void {
   const invoke = (channel: string, value?: string): Promise<void> => ipcRenderer.invoke(channel, value)
   const api: AccountBridge = {
     snapshot: () => ipcRenderer.invoke(ACCOUNT_IPC.snapshot) as Promise<AccountSnapshot | null>,
+    workbenchBackend: input => ipcRenderer.invoke(ACCOUNT_IPC.workbenchBackend, input),
     workbenchConfig: input => ipcRenderer.invoke(ACCOUNT_IPC.workbenchConfig, input) as Promise<Readonly<Record<string, string>>>,
     workbenchCatalog: () => ipcRenderer.invoke(ACCOUNT_IPC.workbenchCatalog),
     workbenchCheck: input => ipcRenderer.invoke(ACCOUNT_IPC.workbenchCheck, input),
