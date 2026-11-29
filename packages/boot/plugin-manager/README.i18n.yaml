@@ -15,17 +15,20 @@
   en: 87679c51aa3693f5
   zh: 11684a48a5806afb
 /deepseek-ai-dsh-plugin-manager/use-this-package:
-  en: 89f1a18a23c3b1ad
-  zh: b375932efc67bc99
+  en: 23e7d3b18e492262
+  zh: 7951f6711b8592d1
 /deepseek-ai-dsh-plugin-manager/use-this-package/version-compatibility-and-exemptions:
   en: 483285658e267dd5
   zh: 846bec2daac59a96
 /deepseek-ai-dsh-plugin-manager/use-this-package/configuration:
-  en: d5643a06f300c30a
-  zh: 9348b6a7676a2849
+  en: ccec56c785b3ca28
+  zh: b945f933888fc7cb
+/deepseek-ai-dsh-plugin-manager/use-this-package/bundle-detail-documents:
+  en: 99b084ff497011d2
+  zh: 6c047796c1991784
 /deepseek-ai-dsh-plugin-manager/understand-the-implementation:
-  en: 4e43ccc6c7266756
-  zh: e5bc681f1be09ed5
+  en: 4a3407c4a60e2559
+  zh: 13787f832a82f72d
 /deepseek-ai-dsh-plugin-manager/further-exploration:
   en: c6538243d8702a0d
   zh: 04a82d923353c75f
@@ -45,11 +48,11 @@
   en: c29f60be7f3edc1a
   zh: d9b9388b96ef95cc
 /deepseek-ai-dsh-plugin-manager/known-limitations-and-deferred-work:
-  en: 6b93fd9851b79a0e
-  zh: d2cf1982e8cfc718
+  en: 89306b478cb75b3b
+  zh: f2f50c88114fec99
 /deepseek-ai-dsh-plugin-manager/known-limitations-and-deferred-work/failure-behavior:
-  en: c840443a41851d03
-  zh: 2c6a85bc415f3565
+  en: dd75b562e05ef2a8
+  zh: f37da1e039e27262
 /deepseek-ai-dsh-plugin-manager/known-limitations-and-deferred-work/dev-note:
   en: e43dc5db84cf7895
   zh: 8d22fa340215923d

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { NewSessionButton } from './NewSessionButton.tsx'
 import type { SidebarRootComponentProps } from './contract/slots.ts'
 import { WindowNavigationControls } from './HeaderLeadingControls.tsx'
+import { createScrollHandoff } from './scroll-handoff.ts'
 import { PanelRow } from './PanelRow.tsx'
 import css from './NavigationRail.module.css'
 
@@ -10,17 +11,19 @@ import css from './NavigationRail.module.css'
  * @param props Frame presentation, registered sidebar slots and navigation actions.
  * @returns The permanent rail and its single conversation pane.
  */
-export function NavigationRail({ pane, usePanels, usePanelInfo, useShortcuts, selectPanel, toggleSidebar,
-  startSession, trackEntryClick, renderSlot, windowControlsHost, t }: SidebarRootComponentProps & {
+export function NavigationRail({ pane, usePanels, usePanelInfo, useShortcuts, useRemoteAccess, selectPanel, toggleSidebar,
+  startSession, trackEntryClick, renderSlot, renderFactorySlot, windowControlsHost, t }: SidebarRootComponentProps & {
     pane: NonNullable<SidebarRootComponentProps['navigationPane']>
   }) {
+  const canStartSession = useRemoteAccess('session/create')
   const panels = usePanels(value => value)
   const panel = usePanelInfo(info => info.activePanelId)
   const shortcut = useShortcuts(rows => rows.find(row => row.id === 'session.new'))
   const [preview, setPreview] = useState(false)
+  const [scrollHandoff] = useState(createScrollHandoff)
   const toolbar = useRef<HTMLDivElement>(null)
   const home = useRef<HTMLButtonElement>(null)
-  const browser = useRef<HTMLElement>(null)
+  const browser = useRef<HTMLElement | null>(null)
   const timer = useRef<number>()
   const floating = pane === 'overlay' || (preview && pane === 'closed')
   const visible = pane !== 'closed' || preview
@@ -75,7 +78,7 @@ export function NavigationRail({ pane, usePanels, usePanelInfo, useShortcuts, se
     <WindowNavigationControls renderHistorySlot={renderSlot} toggleSidebar={toggle} startSession={startSession}
       trackEntryClick={trackEntryClick} t={t} useShortcuts={useShortcuts} controls="sidebar-conversations" expanded={pane !== 'closed'}
       showToggle={panel === null || document.documentElement.hasAttribute('data-windows-titlebar')}
-      showNewSession={Boolean(windowControlsHost) && panel === null && !visible} />
+      showNewSession={canStartSession && Boolean(windowControlsHost) && panel === null && !visible} />
   </div>
   return <div className={css.shell} data-navigation-shell={pane}>
     <div className={css.chrome} data-window-drag>
@@ -101,20 +104,23 @@ export function NavigationRail({ pane, usePanels, usePanelInfo, useShortcuts, se
           {renderSlot('sidebar.home', {})}
         </button>
         {panels.map(({ id, label }) => <PanelRow key={id} id={id} label={label} wide={false}
-          usePanelInfo={usePanelInfo} selectPanel={selectPanel} renderSlot={renderSlot} trackEntryClick={trackEntryClick} />)}
+          usePanelInfo={usePanelInfo} selectPanel={selectPanel} renderSlot={renderSlot}
+          renderFactorySlot={renderFactorySlot} trackEntryClick={trackEntryClick} />)}
       </nav>
       <div className={css.foot}>
         {renderSlot('sidebar.footer.action', { wide: false })}
         {renderSlot('sidebar.settings', { wide: false })}
       </div>
     </div>
-    <aside ref={browser} id="sidebar-conversations" className={css.browser} hidden={!visible} data-preview={floating && preview ? 'hover' : undefined}
+    <aside ref={(node) => { browser.current = node; scrollHandoff.bindViewportRef(node) }} id="sidebar-conversations" className={css.browser} hidden={!visible} data-preview={floating && preview ? 'hover' : undefined}
       aria-label={t('home')} data-floating={floating || undefined}
       onPointerEnter={cancel} onPointerLeave={leave}
       onBlur={(event) => { if (preview && !event.currentTarget.contains(event.relatedTarget)) leave() }}>
-      <NewSessionButton wide t={t} shortcut={shortcut} onClick={newSession} />
+      {canStartSession && <NewSessionButton wide t={t} shortcut={shortcut} onClick={newSession} />}
       {renderSlot('sidebar.quickSwitcher', { wide: true, startSession })}
-      {renderSlot('sidebar.workspaces', { wide: visible, expandSidebar: () => { cancel(); setPreview(true) } })}
+      <div className={css.workspaceSection}>
+        {renderSlot('sidebar.workspaces', { wide: visible, expandSidebar: () => { cancel(); setPreview(true) } }, { hookContext: scrollHandoff })}
+      </div>
     </aside>
   </div>
 }

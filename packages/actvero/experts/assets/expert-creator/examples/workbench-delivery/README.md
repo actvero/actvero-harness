@@ -1,21 +1,23 @@
-# 本地交付巡检工作台与随包专家
+# Local delivery audit workbench and bundled expert
 
-## 需求调研
+English | [中文](README.zh.md)
 
-项目负责人每天要巡视一批交付项。输入是工作台导出的交付明细 JSON，用户期望得到逾期项、已就绪但缺证据的事项，以及跟进优先级。先索要一份真实导出和人工巡检结果，确认日期口径、状态、哪类标记需要人工复核。此例只巡检，不替用户改变交付状态。
+## Requirements
 
-## 能力组合
+A project lead inspects a batch of deliverables each day. The workbench exports a JSON file. The lead needs overdue items, items marked ready that still lack evidence, and a follow-up order. Ask for a real export and a manual audit to confirm date conventions, statuses, and flags that require human review. This example leaves status changes to the lead.
 
-| 阶段 | 能力 | 负责的动作 |
+## Capabilities
+
+| Stage | Capability | Responsibility |
 | --- | --- | --- |
-| 制作页面与本地交付 | `develop-workbench`、`workbench-frontend`、Harness 内置工作台 CLI | 确认运行环境，构建页面与随包专家。目标客户端提供 `update` 时，经确认后使用它应用一次，再通过 `status` 和页面核对 |
-| 专家巡检 | 「交付巡检」Skill | 识别正确的交付数据和巡检日期，选择规则，解释脚本发现，形成业务摘要 |
-| 执行固定规则 | 随包 Node.js CLI 脚本 | 只读指定的数据文件，检查逾期及证据缺失，以 JSON 返回结果 |
-| 呈现给用户 | 专家提示词和工作台页面 | 按交付项展示问题与原始标识，优先解释逾期项。维护者从页面或会话继续操作 |
+| Build and deliver the workbench locally | `develop-workbench`, `workbench-frontend`, and the built-in Harness workbench CLI | Verify the environment and build the page and expert. When the target supports `update`, apply the confirmed update once and check both `status` and the page. |
+| Audit deliveries | Delivery audit Skill | Choose the export, audit date, and rules. Explain the findings in a business summary. |
+| Run fixed checks | Bundled Node.js CLI | Read the specified file, detect overdue items and missing evidence, and return JSON. |
+| Present results | Expert instructions and workbench UI | Display issues with the original item IDs, explain overdue items first, and support follow-up from the page or conversation. |
 
-调研时仍先查本机和中台是否有可复用的交付 Skill 或导出工具，再查成熟的巡检 SOP。当前流程只读本地数据，本地 CLI 已覆盖主要检查。未来需要读取组织工单时，可另提方案，查证合适的 MCP 和读取权限。
+Look for reusable delivery Skills and export tools locally and on the platform, then consult existing audit procedures. The local CLI covers these read-only checks. If future requirements include organizational tickets, propose and verify an appropriate MCP connection and its read permissions.
 
-## 随包 Skill 的 SOP
+## Bundled Skill procedure
 
 ```markdown
 ---
@@ -38,11 +40,11 @@ assets/
     └── references/fields-and-rules.md       # 字段、规则、日期口径和错误处理
 ```
 
-随包绑定的具体字段和命令前缀以目标工具链的「随包专家、Skill、MCP 与 CLI」指南为准。专家只在巡检时读规则和运行脚本。安装与更新命令属于开发阶段。
+Consult the target toolchain’s guide to bundled experts, Skills, MCP, and CLI for binding fields and command prefixes. The expert reads rules and executes the script during audits. Installation and updates belong to the development workflow.
 
-## 专家简介和提示词示例
+## Example expert description and instructions
 
-**简介**　巡检本地交付清单，列出逾期和缺证据的事项，并按优先级给出后续处理建议。
+**Description** Inspect local deliveries, identify overdue items and missing evidence, and recommend a follow-up order.
 
 ```text
 你负责本地交付清单巡检。先确认交付对象、数据文件和巡检日期，使用「交付巡检」Skill 和绑定的 CLI 检查。用返回的事项 ID、日期和规则解释问题，优先列出逾期项。文件无效或日期不明确时先说明缺口，等待正确输入。交付摘要和建议由用户决定是否采取。
@@ -59,11 +61,11 @@ flowchart TD
     E -->|没有| G["报告检查条数和零发现"]
 ```
 
-业务 CLI 的具体调用、返回结果和坏输入见下方可运行命令。工作台维护者用于部署的 `update` 与 `status` 只在交付新版时调用。
+The command below demonstrates the business CLI and its outcomes. Workbench maintainers use `update` and `status` when delivering a new version.
 
-## 可运行的脚本示例
+## Run the example script
 
-在创建专家 Skill 根目录运行：
+Run this command from the root of the expert creation Skill.
 
 ```sh
 node examples/workbench-delivery/scripts/audit-delivery.mjs \
@@ -71,14 +73,14 @@ node examples/workbench-delivery/scripts/audit-delivery.mjs \
   --as-of 2026-11-20
 ```
 
-输入记录包含 `id`、`status`、`dueDate` 和可选的 `evidence`。状态支持 `pending`、`ready`、`delivered`。未交付项在到期日早于巡检日期时标为逾期。状态为 `ready` 且缺证据时标为待补证据。该命令不会写入文件。有业务发现时仍返回退出码 0，无效输入返回退出码 1 和 JSON 诊断。
+Input records contain `id`, `status`, `dueDate`, and optional `evidence`. Supported statuses are `pending`, `ready`, and `delivered`. Undelivered items due before the audit date are overdue. Ready items without evidence are flagged. The command reads the file and returns exit code 0 even when it finds issues. Invalid input returns exit code 1 with a JSON diagnostic.
 
-样例应返回三条已检查记录。A-01 逾期，A-02 缺证据，A-03 无发现。可查看[样例输入](fixtures/deliveries.json)与[脚本](scripts/audit-delivery.mjs)。
+The fixture checks three records. A-01 is overdue, A-02 needs evidence, and A-03 has no findings. See the [sample input](fixtures/deliveries.json) and [script](scripts/audit-delivery.mjs).
 
-## 工作台和专家试跑
+## Test the workbench and expert
 
-| 情况 | 可发送给专家的任务 | 预期 |
+| Case | Task for the expert | Expected result |
 | --- | --- | --- |
-| 典型任务 | 「按 2026-11-20 巡检这份交付表，给我应该先处理的两项。」 | 脚本返回 A-01、A-02。摘要保留原始 ID，逾期项排在前 |
-| 无效日期 | 「巡检这份表」，表中一项到期日为 `2026-02-31` | 返回具体记录的日期诊断，请用户修正导出 |
-| 工作台交付 | 「按已确认方案应用新版，并打开验证。」 | 核对 CLI 安装与加载结果。打开工作台观察新版界面，从原有记录再跑一条巡检 |
+| Typical audit | “Audit this export as of 2026-11-20 and give me the first two items to address.” | The script returns A-01 and A-02. The summary keeps their IDs and lists the overdue item first. |
+| Invalid date | “Audit this export,” with an item due on `2026-02-31`. | The diagnostic identifies the record and the expert asks for a corrected export. |
+| Workbench delivery | “Apply the agreed update and open it for verification.” | Check the CLI installation and load results. Open the updated workbench and repeat an audit using an existing record. |

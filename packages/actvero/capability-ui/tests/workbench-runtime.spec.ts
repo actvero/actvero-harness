@@ -1,3 +1,4 @@
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { Loader } from '@deepseek-ai/cordis-plugin-loader'
 import { ClientModuleRegistry } from '@deepseek-ai/dsh-client-modules'
 import { developmentRequest } from '../../../../scripts/actvero-workbench-connection.ts'
@@ -72,7 +73,7 @@ async function harness(root?: string, exampleWorkbench = true, nativeLoader = fa
   } else workbenches = await ctx.plugin(Workbenches, configuration)
   const runtime = ctx.actveroWorkbenchRuntime
   const prepare = (agent: Agent) => ctx.waterfall(scopeTarget(agent, agent), 'agent/pre-step', {
-    agent, messages: [], turn: 1, step: 1, signal: new AbortController().signal,
+    agent, messages: [], turn: 1, step: 1, modelSelection: { provider: 'fixture', model: 'fixture' }, signal: new AbortController().signal,
   }, async () => ({ kind: 'enter' as const, messages: [] }))
   return { ctx, runtime, loop, prepare, directory, workbenches }
 }
@@ -250,9 +251,9 @@ describe('workbench runtime', () => {
     expect(released).toEqual([a])
     await expect(runtime.bind({ ...document, sessionId: agent.id, objectId: a, expectedObjectId: a }))
       .rejects.toMatchObject({ code: 'workbench/conflict' })
-    expect(ctx.sessionProjections.stateOf(agent.session, 'actveroWorkbench')?.object?.id).toBe(b)
+    expect(ctx.actveroWorkbenchRuntime.selection(agent)?.object?.id).toBe(b)
     await runtime.bind({ ...document, sessionId: agent.id, objectId: null })
-    expect(ctx.sessionProjections.stateOf(agent.session, 'actveroWorkbench')?.object).toBeUndefined()
+    expect(ctx.actveroWorkbenchRuntime.selection(agent)?.object).toBeUndefined()
     expect(activated).toEqual([a, b, b, null])
     expect(agent.session.snapshotEvents().filter(event => event.type === 'actvero/workbench').at(-1)?.data.schemaVersion).toBe(1)
     await remove()
@@ -283,12 +284,12 @@ describe('workbench runtime', () => {
     const binding = await runtime.bind({ ...document, objectId })
     const agent = ctx.agents.get(binding.sessionId)!
     await expect(runtime.bind({ ...document, sessionId: agent.id, objectId: 'missing' as WorkbenchObjectId })).rejects.toThrow('Object unavailable')
-    expect(ctx.sessionProjections.stateOf(agent.session, 'actveroWorkbench')).toEqual(binding.selection)
+    expect(ctx.actveroWorkbenchRuntime.selection(agent)).toEqual(binding.selection)
     expect(releases).toBe(0)
     exists = false
     await expect(prepare(agent)).rejects.toThrow('Object unavailable')
     expect(releases).toBe(1)
-    expect(ctx.sessionProjections.stateOf(agent.session, 'actveroWorkbench')).toEqual(binding.selection)
+    expect(ctx.actveroWorkbenchRuntime.selection(agent)).toEqual(binding.selection)
     exists = true
     await prepare(agent)
     expect(activations).toBe(2)
@@ -303,7 +304,7 @@ describe('workbench runtime', () => {
     const binding = await runtime.bind(document)
     await expect(runtime.bind({ ...document, sessionId: binding.sessionId, objectId: 'unsupported' as WorkbenchObjectId }))
       .rejects.toMatchObject({ code: 'workbench/unavailable' })
-    expect(ctx.sessionProjections.stateOf(ctx.agents.get(binding.sessionId)!.session, 'actveroWorkbench')).toEqual(binding.selection)
+    expect(ctx.actveroWorkbenchRuntime.selection(ctx.agents.get(binding.sessionId)!)).toEqual(binding.selection)
   })
 
   it('cancels object resolution and waits for it before unregistering the provider', async () => {
@@ -332,7 +333,7 @@ describe('workbench runtime', () => {
     await rejection
     await removal
     expect(activated).toBe(false)
-    expect(ctx.sessionProjections.stateOf(ctx.agents.list()[0]!.session, 'actveroWorkbench')).toBeNull()
+    expect(ctx.actveroWorkbenchRuntime.selection(ctx.agents.list()[0]!)).toBeNull()
   })
 
   it('rejects incompatible, duplicate and closed registrations before exposing a provider', async () => {
@@ -394,7 +395,7 @@ describe('workbench runtime', () => {
     } finally { proceed.resolve(undefined); await retirement; await failed }
     expect(activations).toBe(phase === 'activate' ? 1 : 0)
     expect(releases).toBe(activations)
-    expect(ctx.sessionProjections.stateOf(ctx.agents.list()[0]!.session, 'actveroWorkbench')).toBeNull()
+    expect(ctx.actveroWorkbenchRuntime.selection(ctx.agents.list()[0]!)).toBeNull()
     const next = runtime.register(identity)
     await remove()
     expect(runtime.list().some(entry => entry.id === customId)).toBe(true)
@@ -414,7 +415,7 @@ describe('workbench runtime', () => {
     fail = true
     await expect(prepare(agent)).rejects.toThrow('dependency offline')
     expect(ctx.tools.get('workbench_read', agent)).toBeUndefined()
-    expect(ctx.sessionProjections.stateOf(agent.session, 'actveroWorkbench')).toEqual(binding.selection)
+    expect(ctx.actveroWorkbenchRuntime.selection(agent)).toEqual(binding.selection)
     fail = false
     await prepare(agent)
     expect(ctx.tools.get('workbench_read', agent)).toBeDefined()
@@ -497,7 +498,7 @@ describe('workbench runtime', () => {
       const { ctx, runtime } = await harness()
       const invocation = { executable: process.execPath, args: ['--expose-internals', entry], env: { ELECTRON_RUN_AS_NODE: '1' } }
       expect((await runtime.developmentResources()).cli).toEqual(invocation)
-      const result = await ctx.tools.execute({
+      const result = await executeToolFixture(ctx, {
         name: 'workbench_cli_info', arguments: {}, callId: ToolCallId('cli-entry'), signal: new AbortController().signal,
       })
       expect(result.isError).toBe(false)
@@ -607,10 +608,10 @@ describe('workbench runtime', () => {
     runtime.register({ id: customId, name: '随包专家', version: '1.0.0', ai: true,
       activate: async () => ({ digest: 'changed', expert: null }) })
     await expect(prepare(agent)).rejects.toMatchObject({ code: 'workbench/unavailable' })
-    expect(ctx.sessionProjections.stateOf(agent.session, 'actveroWorkbench')?.capabilityDigest).toBe('bundle-v1')
+    expect(ctx.actveroWorkbenchRuntime.selection(agent)?.capabilityDigest).toBe('bundle-v1')
     await runtime.bind({ ...document, sessionId: agent.id })
     await prepare(agent)
-    expect(ctx.sessionProjections.stateOf(agent.session, 'actveroWorkbench')?.capabilityDigest).toBe('changed')
+    expect(ctx.actveroWorkbenchRuntime.selection(agent)?.capabilityDigest).toBe('changed')
     await runtime.detach({ sessionId: agent.id })
     expect(ctx.tools.get('business_read', agent)).toBeUndefined()
   })
@@ -660,7 +661,7 @@ describe('workbench runtime', () => {
     await remove()
     await failure
     expect(released).toBe(true)
-    expect(ctx.sessionProjections.stateOf(ctx.agents.list()[0]!.session, 'actveroWorkbench')).toBeNull()
+    expect(ctx.actveroWorkbenchRuntime.selection(ctx.agents.list()[0]!)).toBeNull()
     runtime.register({ id: customId, name: '失败加载', version: '1.0.0', ai: true,
       activate: async (scope) => {
         scope.effect(() => { released = false; return () => { released = true } })
@@ -751,7 +752,7 @@ describe('workbench runtime', () => {
     const prompt = renderPrompt(await ctx.systemPrompt.assemble({ scope: agent }))
     expect(prompt).toContain(checklistProvider.expert?.instructions)
     expect(renderPrompt(await ctx.systemPrompt.assemble({ scope: normal }))).not.toContain('Workbench:')
-    const result = await ctx.tools.execute({ agent, signal: new AbortController().signal, callId: ToolCallId('workbench-add'),
+    const result = await executeToolFixture(ctx, { agent, signal: new AbortController().signal, callId: ToolCallId('workbench-add'),
       name: 'workbench_action', arguments: { revision: document.revision, action: 'add', args: '{"text":"整理验收材料"}' } })
     expect(result.content[0]).toMatchObject({ type: 'text' })
     expect(JSON.stringify(result.content)).toContain('整理验收材料')
@@ -772,7 +773,7 @@ describe('workbench runtime', () => {
     const remove = runtime.register({ ...checklistProvider, id: customId, prepare: async () => { throw new Error('dependency unavailable') } })
     const document = await runtime.open(customId)
     await expect(runtime.bind({ ...document, sessionId: agent.id })).rejects.toThrow('dependency unavailable')
-    expect(ctx.sessionProjections.stateOf(agent.session, 'actveroWorkbench')).toBeNull()
+    expect(ctx.actveroWorkbenchRuntime.selection(agent)).toBeNull()
     await remove()
     const unload = runtime.register({ ...checklistProvider, id: customId })
     await runtime.bind({ ...document, sessionId: agent.id })
@@ -782,7 +783,7 @@ describe('workbench runtime', () => {
     expect(ctx.tools.get('workbench_action', agent)).toBeUndefined()
     await runtime.bind({ ...document, sessionId: agent.id })
     await prepare(agent)
-    expect(ctx.sessionProjections.stateOf(agent.session, 'actveroWorkbench')?.version).toBe('2.0.0')
+    expect(ctx.actveroWorkbenchRuntime.selection(agent)?.version).toBe('2.0.0')
   })
 
   it('records the expert request and AI business action through the native loop', async () => {
@@ -835,7 +836,7 @@ describe('workbench runtime', () => {
     })
     agent.followup(createUserMessage({ content: [{ type: 'text', text: '列出工作台，查看状态并打开项目清单' }], source: { kind: 'user' } }))
     await idle
-    expect(ctx.sessionProjections.stateOf(agent.session, 'actveroWorkbench')).toBeNull()
+    expect(ctx.actveroWorkbenchRuntime.selection(agent)).toBeNull()
     expect(runtime.list()).toHaveLength(1)
     const results = agent.session.snapshotEvents().filter(event => event.type === 'tool/result')
     expect(results).toHaveLength(4)
@@ -901,10 +902,10 @@ it('authenticates one-shot delivery queries and reports an unavailable installer
 it('keeps a business conversation intact when starting a creation draft', async () => {
   const { ctx, runtime } = await harness()
   const business = await runtime.selectExpert({ id })
-  const original = ctx.sessionProjections.stateOf(ctx.agents.get(business.sessionId)!.session, 'actveroWorkbench')
+  const original = ctx.actveroWorkbenchRuntime.selection(ctx.agents.get(business.sessionId)!)
   const authoring = await runtime.startAuthoring({ sessionId: business.sessionId })
   expect(authoring.sessionId).not.toBe(business.sessionId)
-  expect(ctx.sessionProjections.stateOf(ctx.agents.get(business.sessionId)!.session, 'actveroWorkbench')).toEqual(original)
-  expect(ctx.sessionProjections.stateOf(ctx.agents.get(authoring.sessionId)!.session, 'actveroWorkbench')).toBeNull()
+  expect(ctx.actveroWorkbenchRuntime.selection(ctx.agents.get(business.sessionId)!)).toEqual(original)
+  expect(ctx.actveroWorkbenchRuntime.selection(ctx.agents.get(authoring.sessionId)!)).toBeNull()
   expect(ctx.agents.get(authoring.sessionId)!.session.snapshotEvents().some(event => event.type === 'user/message')).toBe(false)
 })

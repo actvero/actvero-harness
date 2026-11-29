@@ -219,10 +219,11 @@ it.each(['browser', 'darwin', 'windows'])('%s gives a custom header the whole bu
       expect(await back.evaluate(el => getComputedStyle(el.closest('[data-navigation-toolbar]')!).getPropertyValue('app-region'))).toBe('no-drag')
     } else expect((await back.boundingBox())!.x).toBeLessThan(wideBack)
     const taskFilters = page.getByRole('group', { name: 'Task status' })
-    const filter = taskFilters.getByRole('button').nth(1)
+    const originalFilter = await taskFilters.locator('button[aria-pressed="true"]').innerText()
+    const filter = taskFilters.getByRole('button', { name: 'Paused', exact: true })
     await filter.click()
     await back.click()
-    expect(await taskFilters.getByRole('button').first().getAttribute('aria-pressed')).toBe('true')
+    await expect.poll(() => taskFilters.getByRole('button', { name: originalFilter, exact: true }).getAttribute('aria-pressed')).toBe('true')
     await rail.getByRole('button', { name: 'Capability Center' }).click()
     const skills = page.getByRole('tab', { name: 'Skills', exact: true })
     await skills.click()
@@ -253,8 +254,8 @@ it.each(['browser', 'darwin', 'windows'])('%s gives a custom header the whole bu
       return el.contains(document.elementFromPoint(rect.left - 2, rect.top + 16))
     })).toBe(true)
     await page.setViewportSize({ width: 1440, height: 180 })
-    const tree = conversations.getByRole('tree')
-    await expect.poll(() => tree.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
+    const scroller = conversations.locator('[data-sidebar-list-area]')
+    await expect.poll(() => scroller.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
     expect(await conversations.evaluate(el => el.getBoundingClientRect().bottom)).toBe(172)
     await page.setViewportSize({ width: 1440, height: 900 })
     expect(await rail.getByRole('button', { name: 'Automation tasks' }).getAttribute('aria-current')).toBe('page')
@@ -413,7 +414,7 @@ it.each(['browser', 'darwin', 'windows'])('%s gives a custom header the whole bu
     const readBinding = (id: SessionId) => {
       const agent = scaffold!.ctx.agents.get(id)
       if (!agent) throw new Error('Missing associated agent')
-      return scaffold!.ctx.sessionProjections.stateOf(agent.session, 'actveroWorkbench')
+      return scaffold!.ctx.actveroWorkbenchRuntime.selection(agent)
     }
     const binding = async () => {
       const id = await business.getAttribute('data-workbench-session')

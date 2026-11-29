@@ -49,7 +49,7 @@ it('installs localized copy and restores the native hero on unloading through th
 it('keeps Working stable for screen readers while the native clock advances visually', () => {
   vi.useFakeTimers(); vi.setSystemTime(5000)
   const copy = makeTranslate(zh)
-  const view = render(<RunningStatus startTime={4000} t={makeTranslate(chatZh, commonZh)} renderSlot={(_key, owner) => {
+  const view = render(<RunningStatus paused={false} startTime={4000} t={makeTranslate(chatZh, commonZh)} renderSlot={(_key, owner) => {
     if (!('duration' in owner) || (owner.duration !== undefined && typeof owner.duration !== 'string')) return null
     return <WorkingLabel {...({} as PropsRuntime<'conversation.chat.running.label'>)} duration={owner.duration} t={copy} />
   }} />)

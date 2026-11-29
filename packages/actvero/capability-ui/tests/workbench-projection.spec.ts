@@ -15,7 +15,7 @@ async function fixture() {
   onTestFinished(() => ctx.fiber.dispose())
   await ctx.plugin(SessionStore)
   await ctx.plugin(Projections)
-  ctx.sessionProjections.register(workbenchProjection)
+  await ctx.sessionProjections.register(workbenchProjection)
   const session = ctx.sessions.create(SessionId('object-replay'))
   return { ctx, session }
 }

@@ -66,8 +66,8 @@ describe.skipIf(!existsSync(join(repository, 'apps/desktop-host/lib/index.js')))
       })
       let stopping=false
       const createHost=()=>new DesktopHostProcess(process.execPath, project, paths.profile,undefined,process.env,
-        undefined,undefined,undefined,undefined,onCapability)
-      const onCapability:NonNullable<ConstructorParameters<typeof DesktopHostProcess>[9]>=(message)=>{
+        undefined,undefined,undefined,undefined,undefined,onCapability)
+      const onCapability:NonNullable<ConstructorParameters<typeof DesktopHostProcess>[10]>=(message)=>{
         if(stopping)return
 
         if(message.type==='actvero:mcp:request'||message.type==='actvero:skills:request')host?.sendCapabilityMessage({ type:message.type==='actvero:mcp:request'?'actvero:mcp:result':'actvero:skills:result',id:message.id,value:[] })

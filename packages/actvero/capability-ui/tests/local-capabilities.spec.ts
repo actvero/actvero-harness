@@ -1,4 +1,5 @@
 /** Native tool admission and Desktop IPC dispatch for local capability management. */
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { Context } from '@deepseek-ai/cordis'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -22,7 +23,7 @@ it('lists local Skills and refuses installation when the native approval path ca
     await ctx.plugin(SystemPrompt, {})
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(Object.assign((scope: Context) => { registerLocalCapabilities(scope) }, { inject: ['tools'] }))
-    const call = (operation: string, input?: object) => ctx.tools.execute({
+    const call = (operation: string, input?: object) => executeToolFixture(ctx, {
       name: 'local_capabilities', callId: ToolCallId(operation), signal: new AbortController().signal,
       arguments: { operation, ...(input ? { input_json: JSON.stringify(input) } : {}) },
     })

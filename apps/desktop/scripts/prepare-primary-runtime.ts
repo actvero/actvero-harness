@@ -1,7 +1,7 @@
 /** Desktop resource locations and signing-aware verification for the shared runtime builder. */
 
 import { createRequire } from 'node:module'
-import { buildContentDigest, buildDirectoryDigest, materializeBuildCache, reportBuildCache } from './build-content-cache.ts'
+import { buildContentDigest, materializeBuildCache, reportBuildCache } from './build-content-cache.ts'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { preparePrimaryRuntime as preparePayload, primaryRuntimePayloadDigest, smokePrimaryRuntime as smokePayload } from '../../../scripts/primary-runtime/prepare.ts'
@@ -21,17 +21,16 @@ export async function preparePrimaryRuntime(options: { deferSmoke?: boolean } = 
   const target = resolveDesktopBuildTarget()
   const require = createRequire(import.meta.url)
   const pnpmVersion = (JSON.parse(readFileSync(require.resolve('pnpm'), 'utf8')) as { version: string }).version
-  const assets = join(require.resolve('@deepseek-ai/dsh-skill-office/package.json'), '..', 'assets')
   const recipe = [new URL('../../../scripts/primary-runtime/prepare.ts', import.meta.url),
     new URL('../../../scripts/primary-runtime/prune-python-tests.ts', import.meta.url),
     new URL('../../../packages/skill/tool-workspace-dependencies/src/index.ts', import.meta.url),
     new URL('./prepare-primary-runtime.ts', import.meta.url),
     new URL('./build-content-cache.ts', import.meta.url)].map(file => buildContentDigest(readFileSync(file)))
   const key = buildContentDigest(JSON.stringify({ format: 1, recipe,
-    payload: primaryRuntimePayloadDigest(target, lock, pnpmVersion), assets: await buildDirectoryDigest(assets),
+    payload: primaryRuntimePayloadDigest(target, lock, pnpmVersion),
   }))
   await materializeBuildCache({ cache: join(paths.cache, 'primary-runtime'), key, destination: paths.runtime,
-    prepare: output => preparePayload({ target, output, cache: paths.downloads, version, skillSource: assets }),
+    prepare: output => preparePayload({ target, output, cache: paths.downloads, version }),
     report: state => reportBuildCache('primary-runtime', state),
   })
   const manifestPath = join(paths.runtime, 'primary-runtime', 'runtime.json')

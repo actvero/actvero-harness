@@ -21,6 +21,9 @@
     },
     {
       "path": "../../packages/client/actvero-account/tsconfig.client.json"
+    },
+    {
+      "path": "../../packages/client/ui-file-actions"
     }
   ]
 }
