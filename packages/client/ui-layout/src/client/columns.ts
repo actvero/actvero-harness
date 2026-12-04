@@ -7,6 +7,9 @@
 /** Resolved widths for one frame. */
 export interface Columns { sidebar: number; center: number; rightbar: number }
 
+/** Width contract for an expanded sidebar track. */
+export interface SidebarRange { min: number; default: number; max: number }
+
 /** Center width protected while the normal right column is open. */
 export const CENTER_MIN = 400
 /** Sidebar drag clamp floor. */
@@ -17,6 +20,14 @@ export const SIDEBAR_MAX = 420
 export const SIDEBAR_DEFAULT = 280
 /** Closed-sidebar rail: a 24px icon column between 16px horizontal paddings. */
 export const SIDEBAR_COLLAPSED = 56
+/** Permanent navigation rail track width (matches ui-sidebar NavigationRail.module.css). */
+export const NAVIGATION_RAIL_WIDTH = 52
+/** Docked sidebar clamp floor with the permanent rail (52px rail + 220px conversation pane). */
+export const SIDEBAR_RAIL_MIN = NAVIGATION_RAIL_WIDTH + 220
+/** Docked sidebar clamp ceiling with the permanent rail (52px rail + 420px conversation pane). */
+export const SIDEBAR_RAIL_MAX = SIDEBAR_MAX + NAVIGATION_RAIL_WIDTH
+/** Docked sidebar default width with the permanent rail (52px rail + 240px conversation pane). */
+export const SIDEBAR_RAIL_DEFAULT = NAVIGATION_RAIL_WIDTH + 240
 /** Frame width below which the sidebar overlays the main content without a rail. */
 export const SIDEBAR_DRAWER_BREAKPOINT = 768
 /** Viewport width below which the sidebar auto-collapses to the rail (deepsuite
@@ -29,6 +40,17 @@ export const RIGHTBAR_MIN = 300
 export const RIGHTBAR_MAX_RATIO = 0.7
 /** First-open right panel preference as a fraction of the frame. */
 export const RIGHTBAR_DEFAULT_RATIO = 0.45
+
+/**
+ * Resolve the expanded sidebar's min, default, and max track widths.
+ * @param navigationRail - true while the permanent 52px navigation rail is active.
+ * @returns width contract for the combined sidebar column.
+ */
+export function sidebarRange(navigationRail: boolean): SidebarRange {
+  return navigationRail
+    ? { min: SIDEBAR_RAIL_MIN, default: SIDEBAR_RAIL_DEFAULT, max: SIDEBAR_RAIL_MAX }
+    : { min: SIDEBAR_MIN, default: SIDEBAR_DEFAULT, max: SIDEBAR_MAX }
+}
 
 /**
  * Clamp a panel width into its contract range.
@@ -49,13 +71,19 @@ export function clampWidth(px: number, min: number, max: number): number {
  * @param collapsedWidth - track width of the closed sidebar; the default keeps
  *   the icon rail, 0 hides the column entirely (macOS desktop).
  * @param centeredSidebar - place an expanded sidebar's edge at the frame midpoint.
+ * @param range - clamp bounds for an expanded sidebar track.
  * @returns actual widths after shrinking or removing the right track; only
  *   without that track may the center fall below its minimum, down to zero.
  */
 export function computeColumns(
-  viewport: number, sidebar: number, rightbar: number, collapsedWidth = SIDEBAR_COLLAPSED, centeredSidebar = false,
+  viewport: number,
+  sidebar: number,
+  rightbar: number,
+  collapsedWidth = SIDEBAR_COLLAPSED,
+  centeredSidebar = false,
+  range: Pick<SidebarRange, 'min' | 'max'> = { min: SIDEBAR_MIN, max: SIDEBAR_MAX },
 ): Columns {
-  const s = sidebar === 0 ? collapsedWidth : centeredSidebar ? viewport / 2 : clampWidth(sidebar, SIDEBAR_MIN, SIDEBAR_MAX)
+  const s = sidebar === 0 ? collapsedWidth : centeredSidebar ? viewport / 2 : clampWidth(sidebar, range.min, range.max)
   const available = viewport - s - CENTER_MIN
   const r = rightbar === 0 || available < RIGHTBAR_MIN
     ? 0

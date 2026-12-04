@@ -2,6 +2,11 @@
 .shell {
   --rail-width: 52px;
   --chrome-height: 40px;
+  --dsh-sidebar-inline-padding: 8px;
+  --dsh-sidebar-row-padding: 12px;
+  --dsh-sidebar-label-gap: 6px;
+  --dsh-sidebar-paint-inset: 3px;
+  --dsh-sidebar-panel-gap: 2px;
   position: relative;
   display: grid;
   grid-template: var(--chrome-height) minmax(0, 1fr) / var(--rail-width) minmax(0, 1fr);
@@ -9,6 +14,12 @@
   min-width: 0;
   color: var(--dsw-alias-label-primary);
   font-size: 14px;
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+}
+.shell.quietBars {
+  --dsh-scrollbar-thumb: transparent;
+  --dsh-scrollbar-thumb-hover: transparent;
 }
 :global([data-platform='darwin']) .shell { --chrome-height: var(--dsh-navigation-toolbar-height); }
 .chrome {
@@ -66,7 +77,22 @@
 .foot { flex: none; }
 .browser {
   grid-area: 2 / 2; box-sizing: border-box; min-width: 0; min-height: 0; display: flex; flex-direction: column;
-  padding: 4px 8px 8px;
+  padding: 4px var(--dsh-sidebar-inline-padding) 8px;
+}
+.newSessionRow {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 calc(var(--dsh-sidebar-paint-inset) + 1px) 8px;
+}
+:global([data-platform='darwin']) .browser:not([data-floating]) [data-dsh-sidebar-new-session] {
+  background: var(--dsw-specific-sidebar-glass-fill);
+}
+@media (hover: hover) {
+  :global([data-platform='darwin']) .browser:not([data-floating]) [data-dsh-sidebar-new-session]:hover {
+    background: var(--dsw-specific-sidebar-glass-hover);
+  }
 }
 .workspaceSection {
   flex: 1;
@@ -75,11 +101,14 @@
   flex-direction: column;
   container-type: size;
 }
-.browser > [data-dsh-sidebar-new-session] { flex: none; }
+.workspaceSection :global([data-sidebar-workspace-header]) {
+  font-size: 12px;
+  font-weight: 500;
+}
 .browser[hidden] { display: none; }
 .browser[data-floating] {
   position: absolute; grid-area: auto; z-index: 16; inset-block: calc(var(--chrome-height) + 4px) 8px; inset-inline-start: calc(var(--rail-width) + 4px);
-  width: min(264px, calc(100vw - var(--rail-width) - 12px));
+  width: min(240px, calc(100vw - var(--rail-width) - 12px));
   padding-block: 8px 4px;
   background: var(--dsw-alias-bg-layer-2); --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-md); box-shadow: var(--dsw-elevation-prominent);

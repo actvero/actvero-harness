@@ -129,10 +129,46 @@ it.each(['browser', 'darwin', 'windows'])('%s gives a custom header the whole bu
     expect(await edges()).toEqual(['8px', '12px', '0px'])
     const wideBack = (await back.boundingBox())!.x
     const chrome = await geometry()
+    const newSession = conversations.getByRole('button', { name: 'New session', exact: true })
+    expect((await newSession.boundingBox())!.height).toBe(38)
+    expect(await conversations.evaluate((el) => {
+      const pane = el.getBoundingClientRect()
+      const button = el.querySelector<HTMLElement>('[data-dsh-sidebar-new-session]')!.getBoundingClientRect()
+      const header = el.querySelector<HTMLElement>('[data-sidebar-workspace-header]')!
+      const headerBox = header.getBoundingClientRect()
+      const headerStyle = getComputedStyle(header)
+      const workspace = el.querySelector<HTMLElement>('[data-row-key^="workspace:"]')!
+      const workspaceStyle = getComputedStyle(workspace)
+      const folder = workspace.querySelector<HTMLElement>('svg')!.getBoundingClientRect()
+      return {
+        paneWidth: Math.round(pane.width),
+        buttonInsetLeft: Math.round(button.left - pane.left),
+        buttonInsetRight: Math.round(pane.right - button.right),
+        buttonToHeaderGap: Math.round(headerBox.top - button.bottom),
+        headerFontSize: headerStyle.fontSize,
+        headerPaddingLeft: headerStyle.paddingLeft,
+        workspaceGap: workspaceStyle.columnGap,
+        workspaceLeadingInset: Math.round(folder.left - pane.left),
+      }
+    })).toEqual({
+      paneWidth: 240,
+      buttonInsetLeft: 12,
+      buttonInsetRight: 12,
+      buttonToHeaderGap: 8,
+      headerFontSize: '12px',
+      headerPaddingLeft: '12px',
+      workspaceGap: '6px',
+      workspaceLeadingInset: 20,
+    })
+    expect(await newSession.evaluate((el) => {
+      const icon = el.querySelector('svg')!.getBoundingClientRect()
+      const label = el.querySelector('svg + span')!.getBoundingClientRect()
+      const button = el.getBoundingClientRect()
+      return Math.abs((icon.left + label.right - button.left - button.right) / 2)
+    })).toBeLessThan(1)
     if (platform === 'darwin') expect(chrome[0]).toBe(88)
     if (platform === 'darwin') {
       expect(chrome[2]).toBe(50)
-      const newSession = conversations.getByRole('button', { name: 'New session', exact: true })
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme })
         await page.waitForFunction(dark => document.body.hasAttribute('data-ds-dark-theme') === dark, colorScheme === 'dark')
@@ -148,18 +184,12 @@ it.each(['browser', 'darwin', 'windows'])('%s gives a custom header the whole bu
         const fill = () => newSession.evaluate(el => getComputedStyle(el).backgroundColor)
         const rest = await fill()
         expect(rest).not.toBe('rgba(0, 0, 0, 0)')
+        expect(rest).toMatch(/^rgba\(/u)
         await newSession.hover()
         expect(await fill()).not.toBe(rest)
         await page.mouse.move(650, 200)
       }
       await page.emulateMedia({ colorScheme: 'light' })
-      expect((await newSession.boundingBox())!.height).toBe(38)
-      expect(await newSession.evaluate((el) => {
-        const icon = el.querySelector('svg')!.getBoundingClientRect()
-        const label = el.querySelector('svg + span')!.getBoundingClientRect()
-        const button = el.getBoundingClientRect()
-        return Math.abs((icon.left + label.right - button.left - button.right) / 2)
-      })).toBeLessThan(1)
       await newSession.press('Enter')
       await page.locator('[data-conversation-content][data-content-phase="hero"]').waitFor()
       await page.screenshot({ path: join(process.cwd(), '.artifacts/new-session-docked-toolbar.png'), clip: { x: 0, y: 0, width: 390, height: 138 } })
@@ -245,7 +275,7 @@ it.each(['browser', 'darwin', 'windows'])('%s gives a custom header the whole bu
     await conversations.waitFor()
     const preview = (await conversations.boundingBox())!
     expect(preview.x).toBe(56)
-    expect(preview.width).toBe(264)
+    expect(preview.width).toBe(240)
     expect(preview.y + preview.height).toBe(892)
     const homeRow = (await home.boundingBox())!
     await page.mouse.move(preview.x - 2, homeRow.y + homeRow.height / 2)
@@ -534,6 +564,12 @@ it.each(['browser', 'darwin', 'windows'])('%s returns to earlier conversations o
     await page.getByRole('button', { name: 'View options' }).click()
     await page.getByRole('menuitem', { name: 'In one list', exact: true }).click()
     const row = (id: SessionId) => page.locator(`[data-row-key="session:${id}"]`)
+    await row(first).waitFor()
+    expect(await row(first).evaluate((el) => {
+      const title = el.querySelector<HTMLElement>('[class*="title"]')!
+      const style = getComputedStyle(title)
+      return { marginLeft: style.marginLeft, marginRight: style.marginRight }
+    })).toEqual({ marginLeft: '6px', marginRight: '6px' })
     await row(first).click()
     await row(second).click()
     const toggle = page.locator('[data-navigation-toolbar] button[aria-controls="sidebar-conversations"]')

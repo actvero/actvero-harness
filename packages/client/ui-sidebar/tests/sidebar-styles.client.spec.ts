@@ -5,14 +5,16 @@ import { JSDOM } from 'jsdom'
 import { describe, expect, it } from 'vitest'
 
 const css = readFileSync(fileURLToPath(new URL('../src/client/SidebarRoot.module.css', import.meta.url)), 'utf8')
+const railCss = readFileSync(fileURLToPath(new URL('../src/client/NavigationRail.module.css', import.meta.url)), 'utf8')
 
 /**
- * Declarations of one exact selector, keyed by property.
+ * Declarations of one exact selector in a stylesheet, keyed by property.
+ * @param source - raw stylesheet text.
  * @param selector - exact selector text.
  * @returns the normalized declarations, or undefined when absent.
  */
-function declarations(selector: string): Map<string, string> | undefined {
-  const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, ' ')
+function declarationsIn(source: string, selector: string): Map<string, string> | undefined {
+  const withoutComments = source.replace(/\/\*[\s\S]*?\*\//g, ' ')
   for (const [, selectorList = '', body = ''] of withoutComments.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     if (!selectorList.split(',').map(value => value.trim()).includes(selector)) continue
     const found = new Map<string, string>()
@@ -24,6 +26,15 @@ function declarations(selector: string): Map<string, string> | undefined {
     return found
   }
   return undefined
+}
+
+/**
+ * Declarations of one exact selector, keyed by property.
+ * @param selector - exact selector text.
+ * @returns the normalized declarations, or undefined when absent.
+ */
+function declarations(selector: string): Map<string, string> | undefined {
+  return declarationsIn(css, selector)
 }
 
 /**
@@ -194,5 +205,28 @@ describe('SidebarRoot.module.css', () => {
     expect(declarations('.brandName')?.get('font-size')).toBe('18px')
     expect(declarations('.fallbackBrandName')?.get('font-size')).toBe('17px')
     expect(declarations('.fallbackBrandName')?.get('white-space')).toBe('nowrap')
+  })
+})
+
+describe('NavigationRail.module.css', () => {
+  it('supplies the shared sidebar alignment variables, quiet scrollbars, and docked macOS glass button styling', () => {
+    const shell = declarationsIn(railCss, '.shell')
+    expect(shell?.get('--dsh-sidebar-inline-padding')).toBe('8px')
+    expect(shell?.get('--dsh-sidebar-row-padding')).toBe('12px')
+    expect(shell?.get('--dsh-sidebar-label-gap')).toBe('6px')
+    expect(shell?.get('--dsh-sidebar-paint-inset')).toBe('3px')
+    expect(shell?.get('--dsh-sidebar-panel-gap')).toBe('2px')
+    expect(shell?.get('--dsh-scrollbar-thumb')).toBe('var(--dsw-alias-scrollbar-bg-l2)')
+    expect(shell?.get('--dsh-scrollbar-thumb-hover')).toBe('var(--dsw-alias-scrollbar-hover-l2)')
+    const quiet = declarationsIn(railCss, '.shell.quietBars')
+    expect(quiet?.get('--dsh-scrollbar-thumb')).toBe('transparent')
+    expect(quiet?.get('--dsh-scrollbar-thumb-hover')).toBe('transparent')
+    expect(declarationsIn(railCss, '.browser')?.get('padding')).toBe('4px var(--dsh-sidebar-inline-padding) 8px')
+    expect(declarationsIn(railCss, '.browser[data-floating]')?.get('width')).toBe('min(240px, calc(100vw - var(--rail-width) - 12px))')
+    expect(declarationsIn(railCss, '.newSessionRow')?.get('margin')).toBe('0 calc(var(--dsh-sidebar-paint-inset) + 1px) 8px')
+    expect(declarationsIn(railCss, ":global([data-platform='darwin']) .browser:not([data-floating]) [data-dsh-sidebar-new-session]")?.get('background'))
+      .toBe('var(--dsw-specific-sidebar-glass-fill)')
+    expect(declarationsIn(railCss, '.workspaceSection :global([data-sidebar-workspace-header])')?.get('font-size')).toBe('12px')
+    expect(declarationsIn(railCss, '.workspaceSection :global([data-sidebar-workspace-header])')?.get('font-weight')).toBe('500')
   })
 })

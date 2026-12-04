@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import clsx from 'clsx'
 import { NewSessionButton } from './NewSessionButton.tsx'
 import type { SidebarRootComponentProps } from './contract/slots.ts'
 import { WindowNavigationControls } from './HeaderLeadingControls.tsx'
+import { useQuietScrollbars } from './quiet-scrollbars.ts'
 import { createScrollHandoff } from './scroll-handoff.ts'
 import { PanelRow } from './PanelRow.tsx'
 import css from './NavigationRail.module.css'
@@ -24,6 +26,7 @@ export function NavigationRail({ pane, usePanels, usePanelInfo, useShortcuts, us
   const toolbar = useRef<HTMLDivElement>(null)
   const home = useRef<HTMLButtonElement>(null)
   const browser = useRef<HTMLElement | null>(null)
+  const { quiet: quietBars, onPointerEnter: onBrowserPointerEnter, onPointerLeave: onBrowserPointerLeave } = useQuietScrollbars(browser)
   const timer = useRef<number>()
   const floating = pane === 'overlay' || (preview && pane === 'closed')
   const visible = pane !== 'closed' || preview
@@ -80,7 +83,7 @@ export function NavigationRail({ pane, usePanels, usePanelInfo, useShortcuts, us
       showToggle={panel === null || document.documentElement.hasAttribute('data-windows-titlebar')}
       showNewSession={canStartSession && Boolean(windowControlsHost) && panel === null && !visible} />
   </div>
-  return <div className={css.shell} data-navigation-shell={pane}>
+  return <div className={clsx(css.shell, quietBars && css.quietBars)} data-navigation-shell={pane}>
     <div className={css.chrome} data-window-drag>
       {windowControlsHost === undefined ? controls : windowControlsHost && createPortal(controls, windowControlsHost)}
     </div>
@@ -114,9 +117,14 @@ export function NavigationRail({ pane, usePanels, usePanelInfo, useShortcuts, us
     </div>
     <aside ref={(node) => { browser.current = node; scrollHandoff.bindViewportRef(node) }} id="sidebar-conversations" className={css.browser} hidden={!visible} data-preview={floating && preview ? 'hover' : undefined}
       aria-label={t('home')} data-floating={floating || undefined}
-      onPointerEnter={cancel} onPointerLeave={leave}
+      onPointerEnter={() => { cancel(); onBrowserPointerEnter() }}
+      onPointerLeave={() => { leave(); onBrowserPointerLeave() }}
       onBlur={(event) => { if (preview && !event.currentTarget.contains(event.relatedTarget)) leave() }}>
-      {canStartSession && <NewSessionButton wide t={t} shortcut={shortcut} onClick={newSession} />}
+      {canStartSession && (
+        <div className={css.newSessionRow}>
+          <NewSessionButton wide t={t} shortcut={shortcut} onClick={newSession} />
+        </div>
+      )}
       {renderSlot('sidebar.quickSwitcher', { wide: true, startSession })}
       <div className={css.workspaceSection}>
         {renderSlot('sidebar.workspaces', { wide: visible, expandSidebar: () => { cancel(); setPreview(true) } }, { hookContext: scrollHandoff })}

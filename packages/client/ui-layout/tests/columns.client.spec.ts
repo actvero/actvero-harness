@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampWidth, computeColumns } from '../src/client/columns.ts'
+import { clampWidth, computeColumns, NAVIGATION_RAIL_WIDTH, sidebarRange } from '../src/client/columns.ts'
 
 describe('clampWidth', () => {
   it('clamps into the range and rounds', () => {
@@ -54,5 +54,17 @@ describe('computeColumns', () => {
   it('leaves a closed right track closed when the frame widens', () => {
     expect(computeColumns(755, 0, 0).rightbar).toBe(0)
     expect(computeColumns(1920, 0, 0).rightbar).toBe(0)
+  })
+
+  it('expands sidebar bounds by the 52px navigation rail while keeping three-column fit at 1024px', () => {
+    const rail = sidebarRange(true)
+    expect(rail).toEqual({ min: 272, default: 292, max: 472 })
+    expect(sidebarRange(false)).toEqual({ min: 264, default: 280, max: 420 })
+    expect(computeColumns(1024, rail.default, 460, NAVIGATION_RAIL_WIDTH, false, rail))
+      .toEqual({ sidebar: 292, center: 400, rightbar: 332 })
+    expect(computeColumns(1920, 1, 0, NAVIGATION_RAIL_WIDTH, false, rail))
+      .toEqual({ sidebar: 272, center: 1648, rightbar: 0 })
+    expect(computeColumns(1920, 9999, 0, NAVIGATION_RAIL_WIDTH, false, rail))
+      .toEqual({ sidebar: 472, center: 1448, rightbar: 0 })
   })
 })

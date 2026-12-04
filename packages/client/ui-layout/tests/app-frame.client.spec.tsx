@@ -414,6 +414,22 @@ describe('AppFrame normal width concessions', () => {
     expect(tracks(frame)[0]).toBe(280)
     expect(instance.getSnapshot().layoutInfo.sidebar).toBe(0)
   })
+
+  it('allocates the 292px default and 272–472px drag range while the navigation rail is active', () => {
+    const { frame, instance, sidebarOwner } = mountFrame()
+    act(() => { instance.actions.setNavigationRail(true) })
+    expect(tracks(frame)).toEqual([292, 0])
+    expect(sidebarOwner()).toEqual({ collapsed: false, width: 292, drawer: false, navigationPane: 'docked' })
+    drag(handleFor(frame, 'sidebar'), 292, 200)
+    expect(tracks(frame)[0]).toBe(272)
+    drag(handleFor(frame, 'sidebar'), 272, 600)
+    expect(tracks(frame)[0]).toBe(472)
+    act(() => { instance.actions.toggleSidebar() })
+    expect(tracks(frame)[0]).toBe(52)
+    expect(sidebarOwner()).toEqual({ collapsed: true, width: 52, drawer: false, navigationPane: 'closed' })
+    act(() => { instance.actions.toggleSidebar() })
+    expect(tracks(frame)[0]).toBe(292)
+  })
 })
 
 describe('AppFrame right panel presentation', () => {

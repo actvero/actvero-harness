@@ -171,4 +171,43 @@ describe('SidebarRoot pointer-revealed scrollbars', () => {
     expect(() => { vi.advanceTimersByTime(5000) }).not.toThrow()
     expect(vi.getTimerCount()).toBe(0)
   })
+
+  it('applies pointer-revealed quiet scrollbars to the permanent navigation rail conversation pane', () => {
+    vi.useFakeTimers()
+    const view = render(
+      <SidebarRoot
+        drawer={false}
+        collapsed={false}
+        width={316}
+        navigationPane="docked"
+        useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
+        usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])} useEntryPins={selector => selector([])}
+        useEntryActions={selector => selector(false)} setPinned={vi.fn()}
+        useShortcuts={selector => selector([])}
+        useContextMenu={contextMenuHook()} useResource={useResource} useWorkspaces={neverHook}
+        {...allowAllAccess}
+        startSession={vi.fn()} toggleSidebar={vi.fn()} trackEntryClick={vi.fn()} t={t}
+        renderFactorySlot={() => null}
+        renderSlot={((key: string, owner: SidebarSectionOwnerProps) =>
+          key === 'sidebar.workspaces' ? <div data-testid="region" data-wide={owner.wide} /> : null) as SidebarRootComponentProps['renderSlot']}
+      />,
+    )
+    const shell = view.container.firstElementChild as HTMLElement
+    const browser = view.container.querySelector('#sidebar-conversations') as HTMLElement
+    Object.defineProperty(browser, 'getBoundingClientRect', {
+      value: () => ({
+        left: 52, top: 40, right: 316, bottom: COLUMN_HEIGHT,
+        x: 52, y: 40, width: 264, height: COLUMN_HEIGHT - 40, toJSON: () => ({}),
+      }),
+    })
+    const quiet = (): boolean => [...shell.classList].some(name => name.includes('quietBars'))
+    expect(quiet()).toBe(true)
+    movePointer(browser, 'in')
+    expect(quiet()).toBe(false)
+    movePointer(browser, 'out')
+    act(() => { vi.advanceTimersByTime(1999) })
+    expect(quiet()).toBe(false)
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(quiet()).toBe(true)
+  })
 })

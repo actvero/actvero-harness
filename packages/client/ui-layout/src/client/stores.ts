@@ -6,7 +6,7 @@ import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-sto
 import type { MainPanelId } from './service.ts'
 import {
   clampWidth, RIGHTBAR_DEFAULT_RATIO, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN,
-  SIDEBAR_AUTO_COLLAPSE, SIDEBAR_DEFAULT, SIDEBAR_DRAWER_BREAKPOINT, SIDEBAR_MAX, SIDEBAR_MIN,
+  SIDEBAR_AUTO_COLLAPSE, SIDEBAR_DEFAULT, SIDEBAR_DRAWER_BREAKPOINT, sidebarRange,
 } from './columns.ts'
 
 /**
@@ -94,7 +94,14 @@ export function createLayoutStore(): EngineStoreHandle<LayoutState, LayoutAction
       },
     }),
     actions: {
-      setNavigationRail: (d, enabled: boolean) => { d.layoutInfo.navigationRail = enabled },
+      setNavigationRail: (d, enabled: boolean) => {
+        if (d.layoutInfo.navigationRail === enabled) return
+        const previous = sidebarRange(d.layoutInfo.navigationRail)
+        const next = sidebarRange(enabled)
+        d.layoutInfo.navigationRail = enabled
+        if (d.layoutInfo.sidebar === previous.default) d.layoutInfo.sidebar = next.default
+        else if (d.layoutInfo.sidebar > 0) d.layoutInfo.sidebar = clampWidth(d.layoutInfo.sidebar, next.min, next.max)
+      },
       selectPanel: (d, panelId: MainPanelId | null) => {
         d.panelInfo.activePanelId = panelId
         if (d.layoutInfo.navigationRail || d.layoutInfo.viewportWidth < SIDEBAR_DRAWER_BREAKPOINT) d.layoutInfo.narrowExpanded = false
@@ -105,8 +112,9 @@ export function createLayoutStore(): EngineStoreHandle<LayoutState, LayoutAction
         }
       },
       setSidebar: (d, px: number) => {
+        const range = sidebarRange(d.layoutInfo.navigationRail)
         d.layoutInfo.rightbarInstant = false
-        d.layoutInfo.sidebar = clampWidth(px, SIDEBAR_MIN, SIDEBAR_MAX)
+        d.layoutInfo.sidebar = clampWidth(px, range.min, range.max)
       },
       // Narrow toggles flip only the override: the width preference survives
       // untouched, so re-widening restores the pre-squeeze layout.
@@ -116,7 +124,7 @@ export function createLayoutStore(): EngineStoreHandle<LayoutState, LayoutAction
         if (module && !document.documentElement.hasAttribute('data-windows-titlebar')) return
         if (d.layoutInfo.viewportWidth < SIDEBAR_AUTO_COLLAPSE || module) {
           d.layoutInfo.narrowExpanded = !d.layoutInfo.narrowExpanded
-        } else d.layoutInfo.sidebar = d.layoutInfo.sidebar === 0 ? SIDEBAR_DEFAULT : 0
+        } else d.layoutInfo.sidebar = d.layoutInfo.sidebar === 0 ? sidebarRange(d.layoutInfo.navigationRail).default : 0
       },
       // Crossing the breakpoint in either direction drops the override: the
       // narrow default is auto-collapsed, the wide state is the preference.
