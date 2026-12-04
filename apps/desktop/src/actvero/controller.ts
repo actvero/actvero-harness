@@ -260,9 +260,14 @@ export class AccountController {
       quota: { phase: 'idle', windows: [] },
     }
   }
+  private hasPendingLogout(): boolean {
+    return this.data.cleanup.some(item => !!item.refreshToken)
+  }
   private publish(value: AccountSnapshot): void {
     if (!value.user) this.avatar = undefined
-    this.view = value
+    const hasSavedSession = !!this.data.session && !this.data.session.browserPending
+    const { hasSavedSession: _ignored, ...base } = value
+    this.view = hasSavedSession ? { ...base, hasSavedSession: true } : base
     if (!this.disposed) this.options.changed(this.snapshot())
   }
   private api(baseUrl = this.data.baseUrl): AccountApi {
@@ -300,16 +305,18 @@ export class AccountController {
     if (temporary(error)) {
       this.retryAt = Date.now() + Math.max(error.retryMs, Math.min(300_000, 15_000 * 2 ** Math.min(5, this.failures++)))
     }
+    const phase: AccountSnapshot['phase'] =
+      this.data.session?.browserPending
+        ? 'waiting'
+        : this.hasPendingLogout() && !this.data.session
+          ? 'logout-pending'
+          : temporary(error) && this.data.session
+            ? 'offline'
+            : 'error'
+    console.warn('actvero account:', { code: error.code, status: error.status, phase })
     this.publish({
       ...this.view,
-      phase:
-        this.data.session?.browserPending
-          ? 'waiting'
-          : this.data.cleanup.length && !this.data.session
-            ? 'logout-pending'
-            : temporary(error) && this.data.session
-              ? 'offline'
-              : 'error',
+      phase,
       error: { code: error.code, retryable: temporary(error) || !fatal.has(error.code) },
     })
   }
@@ -333,7 +340,7 @@ export class AccountController {
   startPolling(): void {
     if (this.ticker) return
     this.ticker = setInterval(() => {
-      if (Date.now() >= this.retryAt) void this.refresh()
+      if (Date.now() >= this.retryAt && this.view.phase !== 'error') void this.refresh()
     }, 30_000)
     this.ticker.unref()
   }
@@ -344,7 +351,7 @@ export class AccountController {
       await this.cleanup()
       if (generation !== this.generation) return
       if (this.data.session) await this.readAccount(generation)
-      else if (!this.data.cleanup.length && this.view.phase === 'logout-pending') this.publish(this.empty('signed-out'))
+      else if (!this.hasPendingLogout() && this.view.phase === 'logout-pending') this.publish(this.empty('signed-out'))
     })
     this.refreshing = task
     void task.finally(() => {
@@ -497,9 +504,13 @@ export class AccountController {
   }
   private async cancelProof(): Promise<void> {
     if (!this.data.login) return
-    await this.api(this.data.login.service.baseUrl).json('/desktop/login/cancel', this.data.login.proof)
-    const { login: _removed, ...next } = this.data
-    await this.commit(next)
+    const { login, ...next } = this.data
+    // Move the stale login proof into encrypted cleanup first so an expired or rejected cancel never blocks sign-in.
+    await this.commit({
+      ...next,
+      cleanup: [...this.data.cleanup, { id: randomUUID(), service: login.service, proof: login.proof }],
+    })
+    await this.cleanup()
   }
   private async exchange(result: CallbackResult, generation: number, service: Service): Promise<void> {
     if (generation !== this.generation || !this.data.login) return
@@ -782,8 +793,8 @@ export class AccountController {
         this.publish(this.empty('logout-pending'))
         await this.cleanup()
         this.publish({
-          ...this.empty(this.data.cleanup.length ? 'logout-pending' : 'signed-out'),
-          ...(this.data.cleanup.length ? { error: { code: 'logout_pending', retryable: true } } : {}),
+          ...this.empty(this.hasPendingLogout() ? 'logout-pending' : 'signed-out'),
+          ...(this.hasPendingLogout() ? { error: { code: 'logout_pending', retryable: true } } : {}),
         })
       })
     })()
@@ -798,8 +809,19 @@ export class AccountController {
         const api = this.api(entry.service.baseUrl)
         if (entry.proof) await api.json('/desktop/login/cancel', entry.proof)
         if (entry.refreshToken) await api.json('/desktop/logout', { refresh_token: entry.refreshToken })
-      } catch {
-        continue
+      } catch (error) {
+        const permanentProof =
+          !!entry.proof &&
+          !entry.refreshToken &&
+          error instanceof AccountError &&
+          error.status >= 400 &&
+          error.status < 500 &&
+          error.status !== 429
+        const permanentLogout =
+          !!entry.refreshToken &&
+          error instanceof AccountError &&
+          fatal.has(error.code)
+        if (!permanentProof && !permanentLogout) continue
       }
       await this.commit({ ...this.data, cleanup: this.data.cleanup.filter(item => item.id !== entry.id) })
     }

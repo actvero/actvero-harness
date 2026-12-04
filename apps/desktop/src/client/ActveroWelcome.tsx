@@ -2,21 +2,131 @@ import { useEffect, useRef, useState } from 'react'
 import type { AccountBridge, AccountSnapshot } from '@actvero/dsh-client-account/protocol'
 import type { WelcomeApi } from '../welcome-api.ts'
 import './actvero-welcome.css'
-const errors: Record<string, string> = {
-  network_unavailable: '暂时无法连接平台，登录状态会保留，请联网后重试。',
-  identity_unavailable: '身份服务暂时不可用，请稍后重试。',
-  storage_unavailable: '系统安全存储不可用，请解锁系统钥匙串后重试。',
-  storage_invalid: '无法读取保存的登录状态，请检查系统安全存储。',
-  unsupported_contract: '平台登录接口尚不兼容，请联系管理员升级。',
-  invalid_response: '平台返回了不兼容的登录信息，请联系管理员。',
-  device_revoked: '此设备已退出，请重新登录。',
-  session_expired: '保存的登录已到期，请重新登录。',
-  reauthentication_required: '账号需要重新验证，请再次登录。',
-  refresh_recovery_expired: '登录恢复窗口已过期，请重新登录。',
-  refresh_replayed: '登录恢复发生冲突，请重试恢复已保存的凭据。',
-  logout_pending: '已在本机退出，远端撤销尚待完成，联网后会继续重试。',
-  invalid_service: '请输入有效的平台地址；远程服务必须使用 HTTPS。',
-  login_expired: '本次登录已过期，请重新开始。',
+const errors: Record<string, { zh: string; en: string }> = {
+  network_unavailable: {
+    zh: '暂时无法连接平台，登录状态会保留，请联网后重试。',
+    en: 'Cannot reach the platform right now. Your saved sign-in is retained; retry when online.',
+  },
+  identity_unavailable: {
+    zh: '身份服务暂时不可用，请稍后重试。',
+    en: 'The identity service is temporarily unavailable. Try again shortly.',
+  },
+  storage_unavailable: {
+    zh: '系统安全存储不可用，请解锁或允许访问系统钥匙串后重试。',
+    en: 'System secure storage is unavailable. Unlock or allow keychain access and try again.',
+  },
+  storage_invalid: {
+    zh: '无法读取保存的登录状态，请检查系统安全存储权限或钥匙串设置。',
+    en: 'Could not read the saved sign-in state. Check system secure storage permissions or keychain access.',
+  },
+  unsupported_contract: {
+    zh: '平台登录接口尚不兼容，请联系管理员升级。',
+    en: 'This platform does not support the required desktop login contract. Contact your administrator.',
+  },
+  invalid_response: {
+    zh: '平台返回了不兼容的登录信息，请联系管理员。',
+    en: 'The platform returned incompatible sign-in data. Contact your administrator.',
+  },
+  untrusted_authorization: {
+    zh: '平台返回的授权地址未通过安全校验，请联系管理员。',
+    en: 'The platform authorization URL failed security checks. Contact your administrator.',
+  },
+  untrusted_account_url: {
+    zh: '平台返回的账号页面地址未通过安全校验，请联系管理员。',
+    en: 'The platform account URL failed security checks. Contact your administrator.',
+  },
+  device_revoked: {
+    zh: '此设备已退出，请重新登录。',
+    en: 'This device has been signed out. Sign in again.',
+  },
+  account_unavailable: {
+    zh: '账号当前不可用，请重新登录或联系管理员。',
+    en: 'This account is unavailable. Sign in again or contact your administrator.',
+  },
+  invalid_identity: {
+    zh: '账号身份已失效，请重新登录。',
+    en: 'Account identity is no longer valid. Sign in again.',
+  },
+  invalid_credential: {
+    zh: '保存的登录凭据已失效，请重新登录。',
+    en: 'Saved credentials are no longer valid. Sign in again.',
+  },
+  credential_type_mismatch: {
+    zh: '登录凭据类型不匹配，请重新登录。',
+    en: 'Credential type mismatch. Sign in again.',
+  },
+  session_expired: {
+    zh: '保存的登录已到期，请重新登录。',
+    en: 'Your saved sign-in has expired. Sign in again.',
+  },
+  access_expired: {
+    zh: '访问凭据已过期，请重试连接或重新登录。',
+    en: 'Access credentials expired. Retry the connection or sign in again.',
+  },
+  reauthentication_required: {
+    zh: '账号需要重新验证，请再次登录。',
+    en: 'Your account requires verification. Sign in again.',
+  },
+  refresh_recovery_expired: {
+    zh: '登录恢复窗口已过期，请重新登录。',
+    en: 'The sign-in recovery window has expired. Sign in again.',
+  },
+  refresh_replayed: {
+    zh: '登录恢复发生冲突，请重试连接或重新登录。',
+    en: 'Sign-in recovery hit a conflict. Retry the connection or sign in again.',
+  },
+  logout_pending: {
+    zh: '已在本机退出，远端撤销尚待完成，联网后会继续重试。',
+    en: 'Signed out locally. Server revocation is pending and will retry when online.',
+  },
+  invalid_service: {
+    zh: '请输入有效的平台地址；远程服务必须使用 HTTPS。',
+    en: 'Enter a valid platform address. Remote services require HTTPS.',
+  },
+  login_expired: {
+    zh: '本次登录已过期，请重新开始。',
+    en: 'This sign-in attempt has expired. Start again.',
+  },
+  invalid_login: {
+    zh: '登录请求已过期或无效，请检查本机系统时间后重试。',
+    en: 'The sign-in request is invalid or expired. Check your system clock and try again.',
+  },
+  login_cancelled: {
+    zh: '已取消本次登录，请重试。',
+    en: 'Sign-in was cancelled. Try again.',
+  },
+  callback_unavailable: {
+    zh: '无法启动本机登录回调端口，请检查本机网络或防火墙后重试。',
+    en: 'Could not bind the local sign-in callback port. Check local network settings and try again.',
+  },
+  already_signed_in: {
+    zh: '本机已有保存的登录状态，请点击重试连接或重新登录。',
+    en: 'A saved sign-in already exists on this device. Retry the connection or sign in again.',
+  },
+  http_429: {
+    zh: '请求过于频繁，请稍后重试。',
+    en: 'Too many requests. Try again shortly.',
+  },
+  http_401: {
+    zh: '平台拒绝了当前登录凭据，请重新登录。',
+    en: 'The platform rejected the current credentials. Sign in again.',
+  },
+  http_403: {
+    zh: '平台拒绝了当前登录凭据，请重新登录。',
+    en: 'The platform rejected the current credentials. Sign in again.',
+  },
+}
+function accountErrorMessage(code: string, zh: boolean): string {
+  const mapped = errors[code]
+  if (mapped) return zh ? mapped.zh : mapped.en
+  if (/^http_5\d\d$/.test(code)) {
+    return zh ? '平台服务暂时不可用，请稍后重试。' : 'The platform service is temporarily unavailable. Try again shortly.'
+  }
+  const safeCode = /^[a-z0-9_]{1,70}$/.test(code) ? code : undefined
+  if (zh) return safeCode ? `操作未完成，请重试（${safeCode}）。` : '操作未完成，请重试。'
+  return safeCode
+    ? `Could not complete the operation (${safeCode}). Retry or contact your administrator.`
+    : 'Could not complete the operation. Retry or contact your administrator.'
 }
 /** Platform account confirmation beside the approved flowing login artwork. */
 export function ActveroWelcome({
@@ -70,7 +180,7 @@ export function ActveroWelcome({
     ? account.brand.logoUrl : account.brand.fallbackLogoUrl !== failedFallback ? account.brand.fallbackLogoUrl : undefined
   const wordmark = account.brand.wordmarkUrl
   const avatar = account.user?.avatarUrl
-  const hasAccount = !!account.user || ['offline', 'restoring'].includes(account.phase)
+  const hasAccount = !!account.user || !!account.hasSavedSession || ['offline', 'restoring'].includes(account.phase)
   const confirmed = account.phase === 'ready' && !!account.user && !!account.organization
   const waiting = ['waiting', 'exchanging', 'restoring'].includes(account.phase)
   return (
@@ -204,6 +314,9 @@ export function ActveroWelcome({
                       )}
                     </p>
                   )}
+                  {account.phase === 'error' && account.hasSavedSession && !account.user && (
+                    <p>{label('未能恢复已保存的登录状态，可重试连接或重新登录。', 'Could not restore your saved sign-in. Retry the connection or sign in again.')}</p>
+                  )}
                   {!hasAccount && !waiting && (
                     <p>{label('登录平台账号，继续你的工作。', 'Sign in to your platform account to continue.')}</p>
                   )}
@@ -229,9 +342,7 @@ export function ActveroWelcome({
               {actionError && <p role="alert" className="key-error">{label('操作未完成，请重试。', 'Could not complete this action. Try again.')}</p>}
               {account.error && (
                 <p role="alert" className="key-error">
-                  {zh
-                    ? (errors[account.error.code] ?? '操作未完成，请重试。')
-                    : 'Could not complete the operation. Retry or contact your administrator.'}
+                  {accountErrorMessage(account.error.code, zh)}
                 </p>
               )}
             </section>
@@ -291,9 +402,11 @@ export function ActveroWelcome({
                   >
                     {confirmed ? label('继续使用此账号', 'Continue with this account') : hasAccount ? label('重试连接', 'Retry connection') : label('使用平台账号登录', 'Sign in')}
                   </button>
-                  {account.user && <button className="secondary" type="button" disabled={busy}
+                  {(account.user || account.hasSavedSession) && <button className="secondary" type="button" disabled={busy}
                     onClick={() => { void run(() => bridge.switchAccount()) }}>
-                    {label('切换账号登录', 'Sign in with another account')}
+                    {account.user
+                      ? label('切换账号登录', 'Sign in with another account')
+                      : label('重新登录', 'Sign in again')}
                   </button>}
                   <button
                     className="actvero-local"

@@ -230,7 +230,114 @@ describe('persistent desktop recovery', () => {
     api.reply = async () => { throw new AccountError('device_revoked', 401) }
     await controller.restore()
     expect(vault.saved.session).toBeUndefined()
+    expect(controller.snapshot().hasSavedSession).toBeUndefined()
     expect(controller.snapshot().error?.code).toBe('device_revoked')
+  })
+  it('exposes hasSavedSession when restore fails non-fatally and recovers via refresh or switchAccount', async () => {
+    const { controller, api } = setup()
+    const open = vi.fn(async () => {})
+    const loop = { redirect: 'http://127.0.0.1:12345/actvero/callback', arm: vi.fn(), close: vi.fn() }
+    const endpoint = `${service.issuer}/protocol/openid-connect/auth`
+    vi.spyOn(api, 'discovery').mockResolvedValue({ issuer: service.issuer, authorization_endpoint: endpoint })
+    api.reply = async () => { throw new AccountError('refresh_replayed', 409) }
+    await controller.restore()
+    expect(controller.snapshot().phase).toBe('error')
+    expect(controller.snapshot().user).toBeUndefined()
+    expect(controller.snapshot().hasSavedSession).toBe(true)
+    expect(controller.snapshot().error?.code).toBe('refresh_replayed')
+    // Retry via refresh recovers the retained session once the server succeeds.
+    api.reply = async (path, body) => path === '/desktop/refresh' ? rotated(body) : path === '/desktop/me' ? me : null
+    await controller.refresh()
+    expect(controller.snapshot().phase).toBe('ready')
+    expect(controller.snapshot().hasSavedSession).toBe(true)
+    expect(controller.snapshot().user?.id).toBe('user')
+    controller.dispose()
+    // When refresh keeps failing with a non-fatal error, switchAccount cleanly retires the session and starts browser login.
+    const stuckVault = new MemoryVault()
+    const stuckApi = new Server()
+    vi.spyOn(stuckApi, 'discovery').mockResolvedValue({ issuer: service.issuer, authorization_endpoint: endpoint })
+    stuckApi.reply = async (path, body) => {
+      if (path === '/desktop/refresh') throw new AccountError('http_401', 401)
+      if (path === '/desktop/logout') throw new AccountError('device_revoked', 401)
+      if (path === '/desktop/metadata') return { contract_version: 1, issuer: service.issuer, client_id: service.clientId,
+        api_base: `${baseUrl}/api/v1`, discovery_url: `${service.issuer}/.well-known/openid-configuration`,
+        callback_template: 'http://127.0.0.1:{port}/actvero/callback', refresh_recovery_versions: [1, 2] }
+      if (path === '/desktop/login/start') {
+        const input = body as { redirect_uri: string; code_challenge: string }
+        const url = new URL(endpoint)
+        url.search = new URLSearchParams({ client_id: service.clientId, redirect_uri: input.redirect_uri,
+          state: 's'.repeat(43), code_challenge: input.code_challenge, code_challenge_method: 'S256', response_type: 'code' }).toString()
+        return { issuer: service.issuer, attempt_id: 'relogin-attempt', state: 's'.repeat(43), authorization_url: url.href,
+          expires_at: new Date(Date.now() + 60_000).toISOString() }
+      }
+      return null
+    }
+    const stuck = new AccountController({ vault: stuckVault, api: () => stuckApi, baseUrl, appVersion: 'test',
+      changed: () => {}, openExternal: open, loopback: async () => loop })
+    try {
+      await stuck.restore()
+      expect(stuck.snapshot().phase).toBe('error')
+      expect(stuck.snapshot().hasSavedSession).toBe(true)
+      await stuck.switchAccount()
+      expect(stuckVault.saved.session).toBeUndefined()
+      expect(stuckVault.saved.cleanup).toHaveLength(0)
+      expect(stuck.snapshot().phase).toBe('waiting')
+      expect(open).toHaveBeenCalledOnce()
+    } finally { stuck.dispose() }
+  })
+  it('retires stale login proofs without deadlocking restore or subsequent login when cancel fails', async () => {
+    const vault = new MemoryVault(), api = new Server()
+    const proof = { attempt_id: 'expired-attempt', state: 's'.repeat(43), code_verifier: 'v'.repeat(43) }
+    vault.saved = { version: 1, baseUrl, cleanup: [], login: { service, proof } }
+    const open = vi.fn(async () => {})
+    const loop = { redirect: 'http://127.0.0.1:12345/actvero/callback', arm: vi.fn(), close: vi.fn() }
+    const endpoint = `${service.issuer}/protocol/openid-connect/auth`
+    vi.spyOn(api, 'discovery').mockResolvedValue({ issuer: service.issuer, authorization_endpoint: endpoint })
+    api.reply = async (path, body) => {
+      if (path === '/desktop/login/cancel') throw new AccountError('attempt_expired', 404)
+      if (path === '/desktop/metadata') return { contract_version: 1, issuer: service.issuer, client_id: service.clientId,
+        api_base: `${baseUrl}/api/v1`, discovery_url: `${service.issuer}/.well-known/openid-configuration`,
+        callback_template: 'http://127.0.0.1:{port}/actvero/callback', refresh_recovery_versions: [1, 2] }
+      if (path === '/desktop/login/start') {
+        const input = body as { redirect_uri: string; code_challenge: string }
+        const url = new URL(endpoint)
+        url.search = new URLSearchParams({ client_id: service.clientId, redirect_uri: input.redirect_uri,
+          state: 't'.repeat(43), code_challenge: input.code_challenge, code_challenge_method: 'S256', response_type: 'code' }).toString()
+        return { issuer: service.issuer, attempt_id: 'fresh-attempt', state: 't'.repeat(43), authorization_url: url.href,
+          expires_at: new Date(Date.now() + 60_000).toISOString() }
+      }
+      return null
+    }
+    const controller = new AccountController({ vault, api: () => api, baseUrl, appVersion: 'test',
+      changed: () => {}, openExternal: open, loopback: async () => loop })
+    try {
+      await controller.restore()
+      expect(controller.snapshot().phase).toBe('signed-out')
+      expect(controller.snapshot().error).toBeUndefined()
+      expect(vault.saved.login).toBeUndefined()
+      expect(vault.saved.cleanup).toHaveLength(0)
+      await controller.login()
+      expect(controller.snapshot().phase).toBe('waiting')
+      expect(open).toHaveBeenCalledOnce()
+    } finally { controller.dispose() }
+    // A transient network error keeps the retired proof queued for retry without reporting logout-pending.
+    const offlineVault = new MemoryVault(), offlineApi = new Server()
+    offlineVault.saved = { version: 1, baseUrl, cleanup: [], login: { service, proof } }
+    offlineApi.reply = async (path) => {
+      if (path === '/desktop/login/cancel') throw new AccountError('network_unavailable', 0, 15_000)
+      return null
+    }
+    const offline = new AccountController({ vault: offlineVault, api: () => offlineApi, baseUrl, appVersion: 'test',
+      changed: () => {}, openExternal: async () => {} })
+    try {
+      await offline.restore()
+      expect(offline.snapshot().phase).toBe('signed-out')
+      expect(offlineVault.saved.login).toBeUndefined()
+      expect(offlineVault.saved.cleanup).toHaveLength(1)
+      offlineApi.reply = async () => null
+      await offline.refresh()
+      expect(offlineVault.saved.cleanup).toHaveLength(0)
+    } finally { offline.dispose() }
   })
 })
 

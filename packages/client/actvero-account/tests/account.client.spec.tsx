@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { AccountBridge, AccountSnapshot, Organization } from '../src/protocol.ts'
 import type {} from '../src/client/index.ts'
 import { AccountSection, BrandMark } from '../src/client/Account.tsx'
-import { en, zh, type CopyKey } from '../src/client/locales.ts'
+import { en, errorKey, zh, type CopyKey } from '../src/client/locales.ts'
 
 afterEach(cleanup)
 
@@ -149,4 +149,18 @@ it('uses the configured wordmark only in the expanded row and recovers the compa
   expect(expanded.container.querySelector('img')?.getAttribute('src')).toBe(logoUrl)
   expanded.rerender(<BrandMark wordmark useAccount={selector => selector({ ...snapshot, brand: { ...snapshot.brand, sidebarLogoUrl } })} />)
   expect(expanded.container.querySelector('[data-sidebar-brand-wordmark]')?.getAttribute('src')).toBe(sidebarLogoUrl)
+})
+
+it('maps desktop account error codes to localized copy keys', () => {
+  expect(errorKey('storage_unavailable')).toBe('storage')
+  expect(errorKey('network_unavailable')).toBe('network')
+  expect(errorKey('http_502')).toBe('network')
+  expect(errorKey('device_revoked')).toBe('revoked')
+  expect(errorKey('invalid_credential')).toBe('revoked')
+  expect(errorKey('access_expired')).toBe('expired')
+  expect(errorKey('reauthentication_required')).toBe('authenticate')
+  expect(errorKey('untrusted_account_url')).toBe('incompatible')
+  expect(errorKey('refresh_replayed')).toBe('recoveryConflict')
+  expect(errorKey('logout_pending')).toBe('logoutPending')
+  expect(errorKey('unknown_error')).toBe('failed')
 })

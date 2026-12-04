@@ -130,11 +130,11 @@ export const zh: Record<CopyKey, string> = {
 }
 export function errorKey(code: string): CopyKey {
   if (code.startsWith('storage_')) return 'storage'
-  if (['network_unavailable', 'identity_unavailable', 'http_429'].includes(code)) return 'network'
-  if (['device_revoked', 'account_unavailable', 'invalid_identity'].includes(code)) return 'revoked'
-  if (['session_expired', 'refresh_recovery_expired', 'login_expired'].includes(code)) return 'expired'
+  if (['network_unavailable', 'identity_unavailable', 'http_429'].includes(code) || /^http_5\d\d$/.test(code)) return 'network'
+  if (['device_revoked', 'account_unavailable', 'invalid_identity', 'invalid_credential', 'credential_type_mismatch'].includes(code)) return 'revoked'
+  if (['session_expired', 'refresh_recovery_expired', 'login_expired', 'invalid_login', 'access_expired'].includes(code)) return 'expired'
   if (code === 'reauthentication_required') return 'authenticate'
-  if (['unsupported_contract', 'invalid_response', 'untrusted_authorization'].includes(code)) return 'incompatible'
+  if (['unsupported_contract', 'invalid_response', 'untrusted_authorization', 'untrusted_account_url'].includes(code)) return 'incompatible'
   if (code === 'refresh_replayed') return 'recoveryConflict'
   if (code === 'logout_pending') return 'logoutPending'
   return 'failed'

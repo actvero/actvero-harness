@@ -9,11 +9,15 @@ import { AccountError } from './policy.ts'
 export class SecureVault implements Vault {
   constructor(private path: string) {}
   async ready(): Promise<void> {
-    if (
-      !(await safeStorage.isAsyncEncryptionAvailable()) ||
-      (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')
-    )
+    try {
+      if (
+        !(await safeStorage.isAsyncEncryptionAvailable()) ||
+        (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')
+      )
+        throw new AccountError('storage_unavailable')
+    } catch {
       throw new AccountError('storage_unavailable')
+    }
   }
   async load(): Promise<VaultData | undefined> {
     let encrypted: Buffer
@@ -26,7 +30,9 @@ export class SecureVault implements Vault {
     await this.ready()
     try {
       return decodeVault(JSON.parse((await safeStorage.decryptStringAsync(encrypted)).result))
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('temporarily unavailable'))
+        throw new AccountError('storage_unavailable')
       throw new AccountError('storage_invalid')
     }
   }

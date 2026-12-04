@@ -96,4 +96,35 @@ describe('ACTVERO account confirmation', () => {
     expect(bridge.login).not.toHaveBeenCalled()
     expect(bridge.continueAccount).not.toHaveBeenCalled()
   })
+  it('offers Retry and Re-sign-in when a saved session fails restore without user info', async () => {
+    const { user: _user, organization: _org, ...rest } = initial
+    const { bridge } = mount({
+      ...rest,
+      phase: 'error',
+      hasSavedSession: true,
+      error: { code: 'refresh_replayed', retryable: true },
+    })
+    expect(screen.getByText('未能恢复已保存的登录状态，可重试连接或重新登录。')).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toContain('登录恢复发生冲突')
+    fireEvent.click(screen.getByRole('button', { name: '重试连接' }))
+    await act(async () => {})
+    expect(bridge.refresh).toHaveBeenCalledOnce()
+    expect(bridge.login).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '重新登录' }))
+    await act(async () => {})
+    expect(bridge.switchAccount).toHaveBeenCalledOnce()
+  })
+  it.each([
+    ['zh-CN', 'already_signed_in', '本机已有保存的登录状态'],
+    ['zh-CN', 'account_unavailable', '账号当前不可用'],
+    ['zh-CN', 'http_502', '平台服务暂时不可用'],
+    ['zh-CN', 'custom_server_error', 'custom_server_error'],
+    ['en', 'storage_unavailable', 'keychain'],
+    ['en', 'http_503', 'temporarily unavailable'],
+    ['en', 'custom_server_error', 'custom_server_error'],
+  ] as const)('surfaces actionable %s copy for %s errors', (language, code, snippet) => {
+    const { user: _user, organization: _org, ...rest } = initial
+    mount({ ...rest, phase: 'error', error: { code, retryable: true } }, language)
+    expect(screen.getByRole('alert').textContent).toContain(snippet)
+  })
 })

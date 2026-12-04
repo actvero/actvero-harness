@@ -23,6 +23,8 @@ export interface AccountSnapshot {
   baseUrl: string
   brand: { name: string; logoUrl?: string; fallbackLogoUrl?: string; wordmarkUrl?: string; sidebarLogoUrl?: string }
   user?: { id: string; name: string; email?: string; avatarUrl?: string }
+  /** Whether Main currently retains a saved device session awaiting recovery or confirmation. */
+  hasSavedSession?: boolean
   organizations: Organization[]
   organization?: Organization
   error?: { code: string; retryable: boolean; requestId?: string }
